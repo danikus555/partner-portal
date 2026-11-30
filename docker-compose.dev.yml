@@ -1,0 +1,7 @@
+# Infrastructure only, for running the services from IntelliJ IDEA (or ./gradlew bootRun) on your machine:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres keycloak
+# Publishes PostgreSQL on localhost:5432 so the services can reach it.
+services:
+  postgres:
+    ports:
+      - "5432:5432"

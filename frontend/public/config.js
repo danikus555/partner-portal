@@ -4,4 +4,7 @@ window.__PORTAL_CONFIG__ = {
   oidcClientId: 'partner-portal-ui',
   oidcScope: 'openid profile',
   apiBaseUrl: '',
+  orgName: 'Tallinn University',
+  orgShortName: 'TLÜ',
+  logoUrl: '/branding/logo.svg',
 }

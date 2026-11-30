@@ -1,0 +1,8 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Local stack" type="CompoundRunConfigurationType">
+    <toRun name="Partner service" type="GradleRunConfiguration" />
+    <toRun name="Account service" type="GradleRunConfiguration" />
+    <toRun name="Portal UI (npm dev)" type="js.build_tools.npm" />
+    <method v="2" />
+  </configuration>
+</component>

@@ -48,14 +48,45 @@ A typical walk-through: register a company at `/register` → sign in as `instma
 **Documents** and adds a person with their personal code → `instmanager` approves access → **Accounts**
 shows the account (e.g. `peeter.puu@tlu.ee`) and the provisioning job; **Audit** shows every decision.
 
-### Running without Docker
+### Running in IntelliJ IDEA
+
+Works in IntelliJ IDEA Community or Ultimate (Kotlin plugin is built in; the UI configuration needs
+the JavaScript support of Ultimate, otherwise run `npm run dev` in the terminal).
+
+1. **Open** the repository folder (`File > Open`, the root of the repo). When IntelliJ offers
+   "Load Gradle project", accept it; otherwise right-click `services/settings.gradle.kts` → *Link Gradle Project*.
+   Gradle JVM: **JDK 21** (`Settings > Build Tools > Gradle`). The first sync downloads the dependencies
+   and generates the API code from `api/*.yaml`.
+2. **Start the infrastructure** (Postgres on `localhost:5432`, Keycloak on `localhost:8081`):
+   ```bash
+   cp .env.example .env
+   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres keycloak
+   ```
+   (If you ran the full stack before this change, run `docker compose down -v` once first.)
+3. **Run** the shared run configurations from the toolbar (they are in `.run/` and appear automatically):
+   * `Partner service`: `:partner-service:bootRun` on http://localhost:8080
+   * `Account service`: `:account-service:bootRun` on http://localhost:8082
+   * `Portal UI (npm dev)`: Vite on http://localhost:5173 (run `npm ci` in `frontend/` once)
+   * `Local stack`: all three at once
+   * `All service tests`: `gradle build` with all tests (needs Docker for Testcontainers)
+
+   The service configurations carry the development values from `.env.example` as environment
+   variables; change them under *Edit Configurations* if your `.env` differs. Debugging works with the
+   Debug button on the same configurations. To run a single test, use the gutter icon next to it.
+4. Open http://localhost:5173 and sign in with one of the users above. The Vite dev server sends
+   `/api/v1/accounts` and `/api/v1/provisioning` to the account service and the rest of `/api` to the
+   partner service, like nginx does in Docker.
+
+Without IntelliJ, the same from a terminal:
 
 ```bash
-docker compose up -d postgres keycloak            # or your own database and identity provider
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres keycloak
 cd services
-./gradlew :partner-service:bootRun                # needs DB_*, NATIONAL_ID_* and ACCOUNT_SERVICE_CLIENT_SECRET
-./gradlew :account-service:bootRun                # port 8082
-cd ../frontend && npm ci && npm run dev           # http://localhost:5173
+DB_PASSWORD=change-me-app NATIONAL_ID_HMAC_SECRET=change-me-to-a-long-random-secret-of-32-chars-or-more \
+  NATIONAL_ID_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
+  ACCOUNT_SERVICE_CLIENT_SECRET=partner-service-dev-secret ./gradlew :partner-service:bootRun
+DB_USER=account_app DB_PASSWORD=change-me-account ./gradlew :account-service:bootRun   # second terminal
+cd ../frontend && npm ci && npm run dev                                                # third terminal
 ```
 
 ## The two services
