@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { config } from './config'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { useSession } from './auth/AuthContext'
 import { AgreementPage } from './pages/AgreementPage'
@@ -15,12 +16,12 @@ function RequireStaff({ children }: { children: ReactNode }) {
     return (
       <section className="card">
         <h2>Sign in required</h2>
-        <button onClick={session.signIn}>Sign in with your TLÜ account</button>
+        <button onClick={session.signIn}>Sign in with your {config.orgShortName} account</button>
       </section>
     )
   }
   if (!session.user || session.user.roles.length === 0) {
-    return <section className="card"><h2>No access</h2><p>Your account has no partner portal role. Ask the TLÜ IT service desk.</p></section>
+    return <section className="card"><h2>No access</h2><p>Your account has no partner portal role. Ask the {config.orgShortName} IT service desk.</p></section>
   }
   return <>{children}</>
 }
@@ -36,12 +37,12 @@ function Header() {
   const session = useSession()
   return (
     <header className="topbar">
-      <Link to="/" className="brand">TLÜ partner portal</Link>
+      <Link to="/" className="brand">{config.logoUrl && <img src={config.logoUrl} alt="" className="logo" />}{config.orgShortName} partner portal</Link>
       {session.isAuthenticated && session.user && (
         <nav>
           <NavLink to="/staff/partners">Partners</NavLink>
           <NavLink to="/staff/access-requests">Access requests</NavLink>
-          <NavLink to="/staff/provisioning">Provisioning</NavLink>
+          <NavLink to="/staff/provisioning">Accounts</NavLink>
           {(session.hasRole('AUDITOR') || session.hasRole('ACCESS_APPROVER')) && <NavLink to="/staff/audit">Audit</NavLink>}
         </nav>
       )}

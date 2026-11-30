@@ -3,6 +3,12 @@ export interface PortalConfig {
   oidcClientId: string
   oidcScope: string
   apiBaseUrl: string
+  /** Organisation shown in the UI, e.g. "Tallinn University". */
+  orgName: string
+  /** Short name used in sentences, e.g. "TLÜ". */
+  orgShortName: string
+  /** Logo from the branding folder (served at /branding/). Empty for no logo. */
+  logoUrl: string
 }
 
 declare global {
@@ -17,5 +23,8 @@ export const config: PortalConfig = {
   oidcClientId: 'partner-portal-ui',
   oidcScope: 'openid profile',
   apiBaseUrl: '',
+  orgName: 'Tallinn University',
+  orgShortName: 'TLÜ',
+  logoUrl: '/branding/logo.svg',
   ...(typeof window !== 'undefined' ? window.__PORTAL_CONFIG__ : {}),
 }

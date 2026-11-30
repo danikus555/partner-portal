@@ -1,17 +1,17 @@
 # TLÜ Partner Portal (phase 1 MVP)
 
 Partner registry and partner portal for Tallinn University: partner companies, access-relevant
-agreements, the named people who do the work for a set period, approvals, a scheduled account
-lifecycle and provisioning intentions towards AD / Entra ID.
+agreements and their documents, the named people who do the work for a set period, approvals,
+and a separate **account service** that owns the account lifecycle towards AD / Entra ID.
 
-It is built as **one modular Spring Boot service** (Kotlin, PostgreSQL) plus a **React UI**, and runs
-with Docker Compose. Phase 1 of the *TLÜ HR/Partner Service* specification (scenarios P1.1 to P1.7).
+Two Spring Boot services (Kotlin, PostgreSQL) in **one Gradle multi-project**, plus a **React UI**,
+run with Docker Compose. Phase 1 of the *TLÜ HR/Partner Service* specification (scenarios P1.1 to P1.7).
 
 | Part | Technology |
 |---|---|
-| API contract | OpenAPI 3 in [`api/openapi.yaml`](api/openapi.yaml): the single source of truth |
-| Backend | Kotlin 2.3, Spring Boot 4.1, Spring Security (OAuth2 resource server), JPA, Flyway, Java 21 |
-| Database | PostgreSQL 16 |
+| API contracts | OpenAPI 3: [`api/partner-service.yaml`](api/partner-service.yaml), [`api/account-service.yaml`](api/account-service.yaml) |
+| Services | Kotlin 2.3, Spring Boot 4.1, Spring Security (OAuth2 resource server and client), JPA, Flyway, Java 21 |
+| Database | PostgreSQL 16 (one schema and role per service) |
 | Frontend | React 19, TypeScript, Vite, `react-oidc-context` (OIDC code flow with PKCE), `openapi-fetch` |
 | Identity provider | Keycloak locally (stand-in); Microsoft Entra ID by configuration |
 | Tests | JUnit 5, Testcontainers, MockMvc, ArchUnit, Vitest, Testing Library |
@@ -27,37 +27,70 @@ docker compose up --build
 |---|---|
 | http://localhost:3000 | Portal (public self-registration and staff area) |
 | http://localhost:3000/register | Partner self-registration form |
-| http://localhost:8080/openapi.yaml | API contract served by the backend |
+| http://localhost:8080/openapi.yaml | Partner service API contract |
+| http://localhost:8082/openapi.yaml | Account service API contract |
 | http://localhost:8081 | Keycloak (admin / `KEYCLOAK_ADMIN_PASSWORD`) |
 
 Local staff accounts (realm `tlu`, development only):
 
-| User | Password | Role |
+| User | Password | Keycloak role → portal role |
 |---|---|---|
-| `manager` | `manager-dev-password` | PARTNER_MANAGER: registers partners, agreements, access requests |
-| `approver` | `approver-dev-password` | ACCESS_APPROVER: approves partners, agreements, access; renewals; retries |
-| `auditor` | `auditor-dev-password` | AUDITOR: reads everything incl. the audit trail |
+| `manager` | `manager-dev-password` | `partner-manager` → PARTNER_MANAGER: partners, agreements, documents, access requests |
+| `instmanager` | `instmanager-dev-password` | `institute-manager` → ACCESS_APPROVER: approves partners, agreements, access |
+| `secretary` | `secretary-dev-password` | `institute-secretary` → ACCESS_APPROVER: same as the institute manager |
+| `auditor` | `auditor-dev-password` | `auditor` → AUDITOR: reads everything incl. the audit trail |
 
-A typical walk-through: register a company at `/register` → sign in as `approver`, approve it →
-sign in as `manager`, add an agreement → `approver` approves the agreement → `manager` adds a person
-(pick one of the people the partner proposed) → `approver` approves access → the **Provisioning**
-page shows the directory job confirmed by the logging adapter, **Audit** shows every decision.
+The partner service itself signs in to Keycloak as client `partner-service` (client credentials,
+role `account-writer`) to call the account service.
+
+A typical walk-through: register a company at `/register` → sign in as `instmanager`, approve it →
+`manager` adds an agreement → `secretary` approves it → `manager` uploads the signed agreement under
+**Documents** and adds a person with their personal code → `instmanager` approves access → **Accounts**
+shows the account (e.g. `peeter.puu@tlu.ee`) and the provisioning job; **Audit** shows every decision.
 
 ### Running without Docker
 
 ```bash
-# database
-docker run -d --name partner-db -e POSTGRES_DB=partner -e POSTGRES_USER=partner_app \
-  -e POSTGRES_PASSWORD=dev -p 5432:5432 postgres:16-alpine
-# identity provider (or point OIDC_ISSUER_URI at another one)
-docker compose up -d keycloak
-
-cd backend
-DB_PASSWORD=dev NATIONAL_ID_HMAC_SECRET=dev-secret-dev-secret-dev-secret-123 ./gradlew bootRun
-
-cd ../frontend
-npm ci && npm run dev        # http://localhost:5173, proxies /api to :8080
+docker compose up -d postgres keycloak            # or your own database and identity provider
+cd services
+./gradlew :partner-service:bootRun                # needs DB_*, NATIONAL_ID_* and ACCOUNT_SERVICE_CLIENT_SECRET
+./gradlew :account-service:bootRun                # port 8082
+cd ../frontend && npm ci && npm run dev           # http://localhost:5173
 ```
+
+## The two services
+
+```
+                 ┌───────────── partner service (8080) ─────────────┐
+ portal UI ────▶ │ partners · agreements · documents · persons ·    │   PUT relationships
+                 │ access requests · approvals · retention · audit  │ ───────────────────┐
+                 └──────────────────────────────────────────────────┘  (client creds,   │
+                                                                         outbox+retry)   ▼
+ Virosoft, ÕIS ◀── pulled on a schedule (no APIs yet) ── ┌──── account service (8082) ────────┐
+                                                         │ accounts · name template ·         │
+ portal UI (Accounts page) ────────────────────────────▶ │ 05:00 activation · 23:59 closing · │ ──▶ AD DS / Entra ID
+                                                         │ provisioning queue · retention     │     (logging adapter for now)
+                                                         └────────────────────────────────────┘
+```
+
+* **Partner service** is the phase 1 portal. When access is approved, revoked, expires or follows
+  an agreement renewal, it writes an `account_sync` outbox row in the same transaction. A worker sends
+  the person's **complete current set of relationships** (dates, roles, entitlements, first and last
+  name, never the national id) to the account service. Several changes before a send collapse into
+  one message; failures back off exponentially and end in a dead letter.
+* **Account service** is the single writer to the directory and will be used in phases 2 and 3 for
+  employees (Virosoft) and students (ÕIS) too. It keeps the relationships per source and person and
+  decides the account state itself:
+  * PLANNED before the first start: a disabled account is prepared with its activation time;
+  * ACTIVE from **05:00** on the start date (daily run);
+  * the roles are the sum of the active relationships; each relationship ends on its own;
+  * INACTIVE at **23:59** of the last end date (daily run), deleted after `ACCOUNT_RETENTION`.
+  * Account names come from a template: `{firstName}.{lastName}@tlu.ee` turns *Annika Martinson*
+    into `annika.martinson@tlu.ee`, *Jüri Õun* into `juri.oun@tlu.ee`; a taken name gets a number
+    (`annika.martinson2@tlu.ee`).
+  * Updates carry a monotonic `stateVersion`; older ones are ignored (idempotent, order-safe).
+* Both share the `platform` module: value objects, errors as RFC 9457 problems, request ids,
+  token-to-role mapping and the log masking.
 
 ## Phase 1 scope
 
@@ -66,177 +99,188 @@ npm ci && npm run dev        # http://localhost:5173, proxies /api to :8080
 | P1.1 Partner registration (registry code format, unique id, audit) | `partner` module, `RegistryCode` (8 digits + check digit) |
 | P1.2 Duplicate company returns the existing partner | `PartnerService.register` → `200` with the existing partner |
 | P1.3 Agreement PENDING_APPROVAL, approval stores approver, time, version | `agreement` module, four-eyes: the creator cannot approve |
-| P1.4 Named person under an approved agreement, identity matched | `access` + `identity` modules |
-| P1.5 Future start: blocked account, planned activation | `ProvisioningPlanner` → `PREPARE_ACCOUNT` with `activationAt` (05:00 Europe/Tallinn) |
-| P1.6 Expiry only removes that relationship; renewal avoids suspension | `LifecycleService` (daily), `EffectiveAccessCalculator`, renewal follows the agreement |
+| P1.4 Named person under an approved agreement, identity matched | `access` + `identity` modules; personal code + country required |
+| P1.5 Future start: blocked account, planned activation | account service: `PREPARE_ACCOUNT` with `activationAt` 05:00 Europe/Tallinn |
+| P1.6 Expiry only removes that relationship; renewal avoids suspension | partner service sends the new relationship set; account service recomputes roles |
 | P1.7 Ambiguous match → manual review, nothing auto-created | `IdentityMatcher` → `MANUAL_REVIEW`, resolved by an approver |
 
 Also in: partner self-registration (pending until approved), contact persons, people proposed by
-the partner, agreement termination, a transactional outbox with retry, back-off and dead letter,
-account deletion and person anonymisation 90 days after the last end date, and an append-only audit trail.
+the partner, agreement termination, agreement documents, retention, and an append-only audit trail.
 
-Out of scope for phase 1: a real AD/Entra write (the port exists, a logging adapter stands in),
-signed-document storage (WebDesktop keeps documents; we store a reference), Virosoft and ÕIS adapters.
+### Decisions
 
-### Decisions on the open points
-
-The design documents disagree on four points. The MVP takes the proposals from the phase 1 summary
-and keeps each easy to change:
-
-1. **One service or two?** One deployable. Provisioning is an isolated module (`provisioning`) with
-   its own tables and a narrow facade, so it can be split into a separate account service later.
-2. **Partner self-registration?** Yes: it creates a `PENDING_APPROVAL` partner that an approver
-   accepts or rejects. Staff-registered partners are active at once.
-3. **National identifier.** Optional. Stored only as an HMAC-SHA256 hash used for matching
-   (`NATIONAL_ID_MODE=HASH`); `NATIONAL_ID_MODE=DISCARD` stores nothing and matching falls back to
-   e-mail plus name with manual review.
-4. **Path naming.** As in the phases spec: `/api/v1/partners`, `/api/v1/agreements`, `/api/v1/access-requests`.
+| Question | Decision |
+|---|---|
+| One service or two? | Two services in one Gradle project (`services/partner-service`, `services/account-service`, shared `services/platform`). |
+| Self-registration | Yes, from the UI; the partner stays PENDING_APPROVAL until an approver accepts it. Later via Entra ID from allowed addresses. |
+| National identifier | Required, with the issuing country. Estonian personal codes are checked digit by digit. Stored AES-256-GCM encrypted (for the later Virosoft lecturer registration), an HMAC for matching, and a masked form (`EE *******6526`) for display. The API never returns it in clear. |
+| Who approves | Institute manager or institute secretary (both map to ACCESS_APPROVER). |
+| Activation time | 05:00 on the start date; closing 23:59 on the end date. |
+| Documents | In PostgreSQL (`bytea`) with metadata and SHA-256; WebDesktop hand-over later (settings ready, adapter disabled). |
+| Retention | 6 months, in properties, for personal data and for documents. |
+| Virosoft / ÕIS | No APIs yet. The account service will pull from them (GET/POST); base URL, user and password are properties, the adapters are disabled stubs. |
+| Paths | `/api/v1/partners`, `/agreements`, `/agreements/{id}/documents`, `/documents/{id}/content`, `/access-requests`, `/persons`; account service: `/api/v1/accounts/{source}/{sourcePersonId}/relationships`, `/api/v1/accounts`, `/api/v1/provisioning/jobs`. |
 
 ## Architecture
 
 ```
-api/openapi.yaml ──generates──▶ backend controller interfaces + DTOs, frontend TypeScript types
+api/*.yaml ──generates──▶ controller interfaces + DTOs (both services), frontend TypeScript types
 
-backend/src/main/kotlin/ee/tlu/partnerservice/
-  partner/       Partner registry          ┐
-  agreement/     Agreements & approvals    │ each module:
-  identity/      Persons & matching        │   domain/       pure Kotlin, no framework
-  access/        Access requests/grants,   │   application/  use cases + outbound ports (interfaces)
-                 lifecycle                 │   adapter/web          REST controllers (generated API)
-  provisioning/  Directory outbox, worker  │   adapter/persistence  JPA entities + repositories
-  audit/         Append-only audit trail   ┘   adapter/...          schedulers, directory, events
-  shared/        value objects, errors, security, logging, composition root
+services/
+  platform/         shared kernel (framework free), web plumbing, security, log masking
+  partner-service/  ee.tlu.partnerservice
+    partner/  agreement/ (+ documents)  identity/  access/  accountsync/  audit/  shared/
+  account-service/  ee.tlu.accountservice
+    domain/ (Account, AccountNameTemplate, ProvisioningPlanner, ProvisioningJob)
+    application/ (AccountService, ProvisioningService, ports)  adapter/ (web, persistence,
+    scheduling, directory, sources)  config/
 ```
 
-* **Domain-driven design.** Aggregates (`Partner`, `Agreement`, `Person`, `AccessRequest`,
-  `ProvisioningJob`, `DirectoryAccount`) guard their own invariants; value objects (`RegistryCode`,
-  `EmailAddress`, `PersonName`, `ValidityPeriod`, `NationalIdHash`); domain services
-  (`IdentityMatcher`, `EffectiveAccessCalculator`, `ProvisioningPlanner`).
-* **Clean / hexagonal architecture.** Dependencies point inwards. Use cases are plain classes wired in
-  `shared/config/ApplicationConfig.kt`. `ArchitectureTest` (ArchUnit) fails the build if the domain
-  imports Spring/JPA/Jackson, if the application layer touches adapters, or if generated DTOs leak
-  out of the web adapters.
-* **Modules talk through application services and domain events** (`AgreementValidityChanged`,
-  `AgreementTerminated`, `AgreementExpired`), handled in the same transaction.
-* **Roles are derived, never input.** A person's roles are the sum of the roles of their active
-  relationships; the account is deactivated only when no relationship remains.
-* **Asynchronous provisioning.** Approvals write a job to the `provisioning_job` outbox in the same
-  transaction and answer `202 Accepted`. A worker locks due jobs with `FOR UPDATE SKIP LOCKED`,
-  calls the `DirectoryGateway` port, and retries with exponential back-off, then dead-letters.
+Each module is layered: `domain` (pure Kotlin, no framework) → `application` (use cases and outbound
+ports) → `adapter` (REST controllers implementing the generated API, JPA, schedulers, clients).
+Use cases are plain classes wired in `ApplicationConfig`. ArchUnit tests fail the build if the
+domain imports Spring/JPA/Jackson, if application code touches adapters, if generated DTOs leak out of
+the web adapters, or if the account service depends on the partner service.
 
 ### API-first workflow
 
-1. Change `api/openapi.yaml`.
-2. `./gradlew compileKotlin` regenerates the Spring interfaces and DTOs
-   (`build/generated/openapi`); the compiler shows which controllers must change.
-3. `npm run generate:api` regenerates `frontend/src/api/schema.d.ts`; `tsc` shows UI changes needed.
+1. Change `api/partner-service.yaml` or `api/account-service.yaml`.
+2. `cd services && ./gradlew compileKotlin` regenerates the Spring interfaces and DTOs; the compiler
+   shows which controllers must change.
+3. `cd frontend && npm run generate:api` regenerates the TypeScript types; `tsc` shows UI changes.
 
 ## Configuration
 
-All settings are in `backend/src/main/resources/application.yml` under `portal.*` and standard Spring
-keys; secrets come from environment variables (see `.env.example`), never from committed files.
+Settings live in each service's `application.yml` (`portal.*` in the partner service, `account.*` in
+the account service); secrets come from environment variables (see `.env.example`), never from
+committed files.
 
-| Variable | Default | Meaning |
+### Partner service
+
+| Variable / property | Default | Meaning |
 |---|---|---|
-| `DB_URL`, `DB_USER`, `DB_PASSWORD` | local Postgres | Database connection |
-| `OIDC_ISSUER_URI` | `http://localhost:8081/realms/tlu` | Token issuer that is validated |
-| `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI` | from issuer | Internal URL for signing keys |
-| `OIDC_AUDIENCE` | `partner-portal-api` | Required `aud` in access tokens |
-| `OIDC_ROLES_CLAIM` | `realm_access.roles` | Dotted path to the roles array in the token |
-| `OIDC_USER_ID_CLAIM` | `preferred_username` | Claim used as the staff id in the audit trail |
-| `portal.security.role-mapping.*` | Keycloak role names | Maps provider roles or group ids to portal roles |
-| `NATIONAL_ID_MODE` | `HASH` | `HASH` or `DISCARD` |
-| `NATIONAL_ID_HMAC_SECRET` | (required in HASH mode) | At least 32 characters; keep in a secret store |
-| `PROVISIONING_TARGET` | `LOGGING` | Directory adapter; `LOGGING` until AD DS/Entra adapters exist |
-| `portal.provisioning.activation-time` | `05:00` | Activation time on the start date (Europe/Tallinn) |
-| `portal.provisioning.account-retention` | `P90D` | Delete account and anonymise person after this |
-| `portal.lifecycle.cron` | `0 5 0 * * *` | Daily run; access ending yesterday closes (23:59 rule) |
-| `AD_URL`, `AD_BASE_DN`, `AD_BIND_DN`, `AD_BIND_PASSWORD` | empty | Placeholders for the LDAPS adapter |
-| `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` | empty | Placeholders for the Microsoft Graph adapter |
-| `CORS_ALLOWED_ORIGINS` | localhost UI origins | Allowed browser origins |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | local Postgres | Database connection (schema `partner`) |
+| `OIDC_ISSUER_URI`, `OIDC_AUDIENCE` | Keycloak, `partner-portal-api` | Token validation |
+| `OIDC_ROLES_CLAIM`, `OIDC_USER_ID_CLAIM` | `realm_access.roles`, `preferred_username` | Where roles and the staff id are in the token |
+| `portal.security.role-mapping.*` | see yml | Provider role or Entra group id → portal role |
+| `NATIONAL_ID_HMAC_SECRET` | required | HMAC key for matching, 32+ characters |
+| `NATIONAL_ID_ENCRYPTION_KEY` | required | AES-256 key, base64 (`openssl rand -base64 32`) |
+| `ACCOUNT_SERVICE_URL` | `http://localhost:8082` | Account service base URL |
+| `ACCOUNT_SERVICE_CLIENT_ID`, `ACCOUNT_SERVICE_CLIENT_SECRET`, `OIDC_TOKEN_URI` | `partner-service` | Client credentials for calling the account service |
+| `RETENTION_PERSONAL_DATA` | `P6M` | Anonymise a person this long after their last relationship ended; also contacts of rejected partners |
+| `RETENTION_DOCUMENTS` | `P6M` | Delete agreement documents this long after the agreement ended |
+| `DOCUMENT_MAX_SIZE` | `10MB` | Largest document upload |
+| `WEBDESKTOP_ENABLED`, `WEBDESKTOP_BASE_URL`, `WEBDESKTOP_USERNAME`, `WEBDESKTOP_PASSWORD` | off, empty | Document system connection, for when its API is known |
+| `portal.lifecycle.cron` | `0 5 0 * * *` | Daily run: expiry statuses and retention |
 
-UI runtime config (`frontend/docker/40-portal-config.sh` writes `config.js` at container start):
-`OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, `OIDC_SCOPE`, `API_UPSTREAM`.
+### Account service
+
+| Variable / property | Default | Meaning |
+|---|---|---|
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | local Postgres | Database connection (schema `accounts`) |
+| `OIDC_AUDIENCE` | `account-service-api` | Required `aud` in tokens |
+| `ACCOUNT_NAME_TEMPLATE` | `{firstName}.{lastName}@tlu.ee` | Account name / e-mail template |
+| `account.lifecycle.activation-time`, `closing-time` | `05:00`, `23:59` | Daily switch-on and switch-off times (Europe/Tallinn) |
+| `account.lifecycle.activation-cron`, `closing-cron` | `0 0 5 * * *`, `0 59 23 * * *` | When the runs fire |
+| `ACCOUNT_RETENTION` | `P90D` | Delete an inactive account after this |
+| `DIRECTORY_TARGET` | `LOGGING` | Directory adapter; `LOGGING` until AD DS / Entra adapters exist |
+| `AD_URL`, `AD_BASE_DN`, `AD_BIND_DN`, `AD_BIND_PASSWORD` | empty | For the LDAPS adapter |
+| `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` | empty | For the Microsoft Graph adapter |
+| `VIROSOFT_ENABLED`, `VIROSOFT_BASE_URL`, `VIROSOFT_USERNAME`, `VIROSOFT_PASSWORD` | off, empty | Virosoft pull (employees, lecturers) |
+| `OIS_ENABLED`, `OIS_BASE_URL`, `OIS_USERNAME`, `OIS_PASSWORD` | off, empty | ÕIS pull (students) |
+| `account.sources.poll-cron` | hourly | When Virosoft and ÕIS are polled |
+
+### UI and branding
+
+`frontend/docker/40-portal-config.sh` writes `config.js` at container start from `OIDC_AUTHORITY`,
+`OIDC_CLIENT_ID`, `OIDC_SCOPE` and the branding variables. nginx sends `/api/v1/accounts` and
+`/api/v1/provisioning` to the account service and the rest of `/api` to the partner service.
+
+The organisation name and logo are configuration, not code: `ORG_NAME` (`Tallinn University`),
+`ORG_SHORT_NAME` (`TLÜ`, used in sentences) and `ORG_LOGO` (`/branding/logo.svg`). Put the logo file in
+[`branding/`](branding/README.md); Compose mounts that folder into the UI container.
 
 ### Switching to Microsoft Entra ID
 
 No code change is needed, only configuration:
 
-1. In Entra ID register an app for the API (expose an API, App ID URI e.g. `api://partner-portal-api`)
-   with **app roles** `partner-manager`, `access-approver`, `auditor`, and a SPA app registration
-   for the UI with redirect URI `https://<portal>/auth/callback`.
-2. Backend:
+1. Register an app for each API (App ID URIs e.g. `api://partner-portal-api`, `api://account-service-api`).
+   Give the partner API **app roles** `partner-manager`, `institute-manager`, `institute-secretary`,
+   `auditor`, and the account API an application role `account-writer` granted to the partner
+   service's app registration (client credentials). Register a SPA for the UI with redirect URI
+   `https://<portal>/auth/callback`.
+2. Services:
    ```
    OIDC_ISSUER_URI=https://login.microsoftonline.com/<tenant-id>/v2.0
-   OIDC_AUDIENCE=api://partner-portal-api        # or the API app's client id
+   OIDC_AUDIENCE=api://partner-portal-api            # account service: api://account-service-api
    OIDC_ROLES_CLAIM=roles
-   OIDC_USER_ID_CLAIM=preferred_username          # or oid
+   OIDC_TOKEN_URI=https://login.microsoftonline.com/<tenant-id>/oauth2/v2.0/token
+   ACCOUNT_SERVICE_SCOPE=api://account-service-api/.default
    ```
-   (remove `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI`). If you use groups instead of app
-   roles, set `OIDC_ROLES_CLAIM=groups` and map group object ids in `portal.security.role-mapping`.
-3. UI: `OIDC_AUTHORITY=https://login.microsoftonline.com/<tenant-id>/v2.0`,
-   `OIDC_CLIENT_ID=<spa-client-id>`, `OIDC_SCOPE="openid profile api://partner-portal-api/access"`.
+   (remove `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI`). With groups instead of app roles,
+   set `OIDC_ROLES_CLAIM=groups` and map group object ids in `role-mapping`.
+3. UI: `OIDC_AUTHORITY=https://login.microsoftonline.com/<tenant-id>/v2.0`, `OIDC_CLIENT_ID=<spa-client-id>`,
+   `OIDC_SCOPE="openid profile api://partner-portal-api/access"`.
 
-Directory writes (AD DS over LDAPS, Graph for Entra-only steps) go behind the `DirectoryGateway`
-port in `provisioning/application`; add an adapter next to `LoggingDirectoryGateway` and select it
-with `PROVISIONING_TARGET`.
+Directory writes go behind the account service's `DirectoryGateway` port; add an adapter next to
+`LoggingDirectoryGateway` and select it with `DIRECTORY_TARGET`.
 
 ## Security (OWASP)
 
 * **Authentication**: OIDC bearer tokens only (issuer, signature, expiry and audience validated);
   stateless, no session cookies, so no CSRF surface. The UI uses the code flow with PKCE.
-* **Authorisation**: deny by default; every endpoint has an explicit role rule in `SecurityConfig`;
-  four-eyes in the domain (the creator of an agreement or the requester of access cannot approve it);
-  approved agreement dates can only be moved by an approver.
-* **Input validation**: bean validation generated from the OpenAPI schema (lengths, patterns, enums)
-  plus domain invariants (registry code check digit, date ranges, LECTURER only on TEACHING agreements).
-* **No information leakage**: RFC 9457 problem responses without stack traces or SQL; unexpected
-  errors only return a request id. The public registration endpoint answers the same way whether or
-  not the company exists (no enumeration). Ids are random UUIDs.
-* **Abuse protection**: per-IP rate limit on public endpoints (`portal.registration.rate-limit-per-minute`),
-  1 MB request body limit at the nginx proxy.
-* **Tokens in the browser** are kept in `sessionStorage` (cleared when the tab closes) with a 5 minute
-  access token lifetime; the strict CSP allows scripts only from the portal itself.
-* **Headers**: CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer` on API and UI.
-* **Least privilege**: the app uses its own non-superuser database role and schema; containers run as
-  non-root; the database is not published from Compose.
-* **Integrity**: optimistic locking on all aggregates; the `audit_event` table rejects updates and
-  deletes with a trigger.
+  Service-to-service calls use client credentials with their own audience and role.
+* **Authorisation**: deny by default; every endpoint has an explicit role rule; four-eyes in the
+  domain (the creator of an agreement or the requester of access cannot approve it). Only the
+  `account-writer` role may change accounts.
+* **Input validation**: bean validation generated from the OpenAPI schemas plus domain invariants
+  (registry code and personal code check digits, date ranges, LECTURER only on TEACHING agreements).
+* **File uploads**: type detected from the content (PDF, DOCX, PNG, JPEG), the name must match,
+  file names reduced to a safe base name, size limit, SHA-256 stored, downloads as attachments with
+  `nosniff`.
+* **No information leakage**: RFC 9457 problems without stack traces or SQL; the public registration
+  endpoint answers the same way whether or not the company exists. Ids are random UUIDs.
+* **Abuse protection**: per-IP rate limit on public endpoints; request body limits at nginx.
+* **Headers**: CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`.
+* **Least privilege**: each service has its own non-superuser database role and schema; containers
+  run as non-root; the database is not published from Compose.
+* **Integrity**: optimistic locking on aggregates; the `audit_event` table rejects updates and deletes.
 
 ## GDPR and logging
 
-* **Data minimisation**: only names, work e-mail and optional phone; the national identifier is
-  write-only and stored only as a keyed hash (or not at all). The API never returns it.
+* **Data minimisation**: names, work e-mail, optional phone, and the national identifier (needed for
+  the Virosoft lecturer registration). The account service never receives the national identifier.
+* **National identifier protection**: encrypted at rest (AES-256-GCM, fresh IV, country as associated
+  data), matched by keyed hash, shown only masked.
+* **Retention** (properties, default 6 months): persons and request snapshots are anonymised 6 months
+  after the last relationship ended; contacts of rejected partners 6 months after the rejection;
+  agreement documents are deleted 6 months after the agreement ended. Inactive accounts are deleted
+  after `ACCOUNT_RETENTION`.
 * **Transparency**: self-registration requires accepting the privacy notice; its version is stored.
-* **Retention**: 90 days after the last relationship ends the directory account is deleted and the
-  person and request snapshots are anonymised (`LifecycleService.runDaily`).
-* **Audit without personal data**: audit details hold ids, statuses and dates only.
-* **Logs at INFO with masking**: `MaskingConverter` masks e-mails, Estonian personal codes and phone
-  numbers in every log line (`logback-spring.xml`); domain objects holding personal data mask
-  themselves in `toString()`. Each line carries the request id (`X-Request-Id`).
-* Proposed retention periods for other categories, a DPIA screening and the processing record are
-  listed in the phase 1 summary and need the DPO's sign-off.
+* **Audit without personal data**: ids, statuses and dates only.
+* **Logs at INFO with masking**: e-mails, Estonian personal codes and phone numbers are masked in
+  every log line; domain objects with personal data mask themselves in `toString()`. Each line has
+  the request id.
 
 ## Tests
 
 ```bash
-cd backend && ./gradlew test     # needs Docker for Testcontainers
+cd services && ./gradlew build     # both services; needs Docker for Testcontainers
 cd frontend && npm test
 ```
 
-* Domain unit tests for every aggregate and domain service (named after the P1.x scenarios).
-* Use-case scenarios with in-memory adapters and a movable clock (`Phase1LifecycleTest`): future
-  start, expiry with two relationships, renewal, ambiguous match, termination, retention, retries.
-* API tests against real PostgreSQL (Testcontainers) with mocked tokens: full flow, 401/403,
-  validation problems, security headers, no national id in responses.
+* Domain unit tests (named after the P1.x scenarios), account naming, 05:00 / 23:59 rules, planner.
+* Use-case scenarios with in-memory adapters and a movable clock in both services.
+* API tests against real PostgreSQL (Testcontainers) with mocked tokens: full flow, documents,
+  personal code validation, 401/403, problem details, security headers, stale updates.
 * Architecture rules (ArchUnit) and UI tests (Vitest + Testing Library).
 
 ## Known limitations and next steps
 
 * AD DS and Entra adapters are placeholders: implement `DirectoryGateway` for LDAPS and Graph.
-* The daily lifecycle job assumes one instance; add ShedLock or a DB advisory lock before scaling out.
-  The provisioning worker is already safe with several instances.
-* The rate limiter is in memory; use the API gateway's limiter in production.
-* Partner contact persons cannot sign in yet (partner login is an open question: Entra External ID or
-  separate accounts).
-* No reconciliation (drift detection) between desired and actual directory state yet.
+* WebDesktop, Virosoft and ÕIS adapters wait for their APIs; the settings are in place.
+* The daily runs assume one instance per service; add ShedLock or a DB advisory lock before scaling
+  out. The outbox workers are already safe with several instances (`SKIP LOCKED`).
+* Account names are per source for now; merging the same person across sources (phases 2 and 3)
+  needs a shared person key, e.g. from Virosoft.
+* Partner contact persons cannot sign in yet (Entra External ID or separate accounts is open).

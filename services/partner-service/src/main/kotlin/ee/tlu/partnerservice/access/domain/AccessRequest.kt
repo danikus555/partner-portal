@@ -1,0 +1,187 @@
+package ee.tlu.partnerservice.access.domain
+
+import ee.tlu.partnerservice.identity.domain.ProtectedNationalId
+import ee.tlu.platform.kernel.Actor
+import ee.tlu.platform.kernel.EmailAddress
+import ee.tlu.platform.kernel.ForbiddenActionException
+import ee.tlu.platform.kernel.InvalidInputException
+import ee.tlu.platform.kernel.PersonName
+import ee.tlu.platform.kernel.Role
+import ee.tlu.platform.kernel.ValidityPeriod
+import ee.tlu.platform.kernel.rule
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** PARTNER is the relationship; LECTURER a functional classification that coexists with it. */
+enum class AffiliationType { PARTNER, LECTURER }
+
+enum class AccessRequestStatus { MANUAL_REVIEW, PENDING_APPROVAL, APPROVED, REVOKED, EXPIRED }
+
+enum class IdentityMatchStatus { NEW_PERSON, MATCHED, AMBIGUOUS, RESOLVED_MANUALLY }
+
+/** What the agreement allows; the access module's view of an agreement (anti-corruption). */
+data class AgreementTerms(
+    val agreementId: UUID,
+    val partnerId: UUID,
+    val approved: Boolean,
+    val teaching: Boolean,
+    val period: ValidityPeriod,
+)
+
+/** Person data as submitted with the request. Kept until the retention period ends. */
+class RequestedPerson(val name: PersonName, val email: EmailAddress?, val nationalId: ProtectedNationalId?) {
+    override fun toString() = "RequestedPerson(***)"
+}
+
+/**
+ * A named person's access under an agreement (P1.4..P1.7). Once APPROVED it is the
+ * access grant: the person's relationship to TLÜ with its own validity.
+ */
+class AccessRequest private constructor(
+    val id: UUID,
+    val agreementId: UUID,
+    val partnerId: UUID,
+    personId: UUID?,
+    requestedPerson: RequestedPerson,
+    val affiliations: Set<AffiliationType>,
+    val entitlements: Set<String>,
+    period: ValidityPeriod,
+    status: AccessRequestStatus,
+    identityMatch: IdentityMatchStatus,
+    candidatePersonIds: List<UUID>,
+    val requestedBy: String,
+    val createdAt: Instant,
+    decidedBy: String?,
+    decidedAt: Instant?,
+    decisionReason: String?,
+    val version: Long,
+) {
+    var personId = personId; private set
+    var requestedPerson = requestedPerson; private set
+    var period = period; private set
+    var status = status; private set
+    var identityMatch = identityMatch; private set
+    var candidatePersonIds = candidatePersonIds; private set
+    var decidedBy = decidedBy; private set
+    var decidedAt = decidedAt; private set
+    var decisionReason = decisionReason; private set
+
+    fun isEffectiveOn(date: LocalDate) = status == AccessRequestStatus.APPROVED && period.contains(date)
+
+    fun isUpcomingAfter(date: LocalDate) = status == AccessRequestStatus.APPROVED && period.startsAfter(date)
+
+    /** P1.7: a person chosen by a human after an ambiguous match, or a newly created one. */
+    fun resolveIdentity(chosenPersonId: UUID, actor: Actor) {
+        rule(status == AccessRequestStatus.MANUAL_REVIEW, "NOT_IN_MANUAL_REVIEW") { "Identity is not under manual review" }
+        if (!actor.has(Role.ACCESS_APPROVER)) {
+            throw ForbiddenActionException("Only an access approver can resolve identities")
+        }
+        personId = chosenPersonId
+        identityMatch = IdentityMatchStatus.RESOLVED_MANUALLY
+        candidatePersonIds = emptyList()
+        status = AccessRequestStatus.PENDING_APPROVAL
+    }
+
+    /** P1.5: four-eyes, the requester cannot approve their own request. */
+    fun approve(actor: Actor, now: Instant, agreementStillApproved: Boolean) {
+        rule(status == AccessRequestStatus.PENDING_APPROVAL, "ACCESS_NOT_PENDING") { "Only a pending request can be approved" }
+        rule(personId != null, "IDENTITY_UNRESOLVED") { "Identity must be resolved first" }
+        rule(agreementStillApproved, "AGREEMENT_NOT_APPROVED") { "The agreement is no longer approved" }
+        if (actor.id == requestedBy) throw ForbiddenActionException("The requester cannot approve their own access request")
+        status = AccessRequestStatus.APPROVED
+        decidedBy = actor.id
+        decidedAt = now
+    }
+
+    fun revoke(actor: Actor, reason: String, now: Instant) {
+        rule(status in setOf(AccessRequestStatus.MANUAL_REVIEW, AccessRequestStatus.PENDING_APPROVAL, AccessRequestStatus.APPROVED), "ACCESS_CLOSED") {
+            "This access has already ended"
+        }
+        if (reason.isBlank()) throw InvalidInputException("reason", "Reason is required")
+        status = AccessRequestStatus.REVOKED
+        decidedBy = actor.id
+        decidedAt = now
+        decisionReason = reason.trim()
+    }
+
+    /** The last day of the relationship: the end date, or the revocation day if that came first. */
+    fun endedOn(zone: java.time.ZoneId): LocalDate? = when (status) {
+        AccessRequestStatus.EXPIRED -> period.validUntil
+        AccessRequestStatus.REVOKED -> decidedAt?.atZone(zone)?.toLocalDate()?.let { minOf(it, period.validUntil) } ?: period.validUntil
+        else -> null
+    }
+
+    /** P1.6: daily run. */
+    fun expireIfEnded(today: LocalDate): Boolean {
+        if (status != AccessRequestStatus.APPROVED || !period.endedBefore(today)) return false
+        status = AccessRequestStatus.EXPIRED
+        return true
+    }
+
+    /** P1.6 renewal: a grant that ended with the agreement follows the agreement's new end date. */
+    fun followAgreementRenewal(previousAgreementUntil: LocalDate, newAgreementUntil: LocalDate): Boolean {
+        val open = status == AccessRequestStatus.APPROVED || status == AccessRequestStatus.PENDING_APPROVAL || status == AccessRequestStatus.MANUAL_REVIEW
+        return when {
+            !open -> false
+            period.validUntil == previousAgreementUntil && newAgreementUntil.isAfter(previousAgreementUntil) -> {
+                period = period.withUntil(newAgreementUntil); true
+            }
+            period.validUntil.isAfter(newAgreementUntil) -> {
+                period = ValidityPeriod(minOf(period.validFrom, newAgreementUntil), newAgreementUntil); true
+            }
+            else -> false
+        }
+    }
+
+    /** GDPR retention: personal data in the request snapshot is removed. */
+    fun anonymise() {
+        requestedPerson = RequestedPerson(PersonName(ANONYMISED, ANONYMISED), null, null)
+    }
+
+    override fun toString() = "AccessRequest(id=$id, agreementId=$agreementId, status=$status)"
+
+    companion object {
+        const val ANONYMISED = "ANONYMISED"
+
+        fun create(
+            id: UUID,
+            terms: AgreementTerms,
+            person: RequestedPerson,
+            match: IdentityMatchStatus,
+            personId: UUID?,
+            candidates: List<UUID>,
+            affiliations: Set<AffiliationType>,
+            entitlements: Set<String>,
+            period: ValidityPeriod,
+            actor: Actor,
+            now: Instant,
+        ): AccessRequest {
+            rule(terms.approved, "AGREEMENT_NOT_APPROVED") { "Persons can only be added to an approved agreement" }
+            if (!period.isWithin(terms.period)) {
+                throw InvalidInputException("validUntil", "Access validity must be within the agreement validity")
+            }
+            if (AffiliationType.LECTURER in affiliations && !terms.teaching) {
+                throw InvalidInputException("affiliations", "LECTURER is only allowed under a TEACHING agreement")
+            }
+            val ambiguous = match == IdentityMatchStatus.AMBIGUOUS
+            require(ambiguous == (personId == null)) { "personId must be set unless the match is ambiguous" }
+            return AccessRequest(
+                id, terms.agreementId, terms.partnerId, personId, person,
+                affiliations + AffiliationType.PARTNER, entitlements, period,
+                if (ambiguous) AccessRequestStatus.MANUAL_REVIEW else AccessRequestStatus.PENDING_APPROVAL,
+                match, if (ambiguous) candidates else emptyList(), actor.id, now, null, null, null, 0,
+            )
+        }
+
+        fun restore(
+            id: UUID, agreementId: UUID, partnerId: UUID, personId: UUID?, requestedPerson: RequestedPerson,
+            affiliations: Set<AffiliationType>, entitlements: Set<String>, period: ValidityPeriod, status: AccessRequestStatus,
+            identityMatch: IdentityMatchStatus, candidatePersonIds: List<UUID>, requestedBy: String, createdAt: Instant,
+            decidedBy: String?, decidedAt: Instant?, decisionReason: String?, version: Long,
+        ) = AccessRequest(
+            id, agreementId, partnerId, personId, requestedPerson, affiliations, entitlements, period, status, identityMatch,
+            candidatePersonIds, requestedBy, createdAt, decidedBy, decidedAt, decisionReason, version,
+        )
+    }
+}

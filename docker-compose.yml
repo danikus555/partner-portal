@@ -1,7 +1,8 @@
 # Local MVP stack: PostgreSQL, Keycloak (stand-in OIDC provider until Entra ID is connected),
-# the Spring Boot partner service and the React portal behind nginx.
+# the partner service, the account service and the React portal behind nginx.
 #   cp .env.example .env && docker compose up --build
-#   Portal: http://localhost:3000   API: http://localhost:8080   Keycloak: http://localhost:8081
+#   Portal: http://localhost:3000   Partner API: http://localhost:8080   Account API: http://localhost:8082
+#   Keycloak: http://localhost:8081
 name: tlu-partner-portal
 
 services:
@@ -13,6 +14,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       APP_DB_USER: ${APP_DB_USER:-partner_app}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+      ACCOUNT_DB_USER: ${ACCOUNT_DB_USER:-account_app}
+      ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:?set ACCOUNT_DB_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infra/postgres/01-app-user.sh:/docker-entrypoint-initdb.d/01-app-user.sh:ro
@@ -20,7 +23,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       retries: 10
-    # not published: only the backend reaches the database
+    # not published: only the services reach the database (each with its own role and schema)
 
   keycloak:
     image: keycloak/keycloak:26.4
@@ -29,16 +32,17 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
       KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
     volumes:
       - ./infra/keycloak/tlu-realm.json:/opt/keycloak/data/import/tlu-realm.json:ro
     ports:
       - "8081:8080"
 
-  backend:
+  partner-service:
     build:
       context: .
-      dockerfile: backend/Dockerfile
+      dockerfile: services/partner-service/Dockerfile
     depends_on:
       postgres:
         condition: service_healthy
@@ -51,23 +55,71 @@ services:
       OIDC_AUDIENCE: ${OIDC_AUDIENCE:-partner-portal-api}
       OIDC_ROLES_CLAIM: ${OIDC_ROLES_CLAIM:-realm_access.roles}
       OIDC_USER_ID_CLAIM: ${OIDC_USER_ID_CLAIM:-preferred_username}
-      NATIONAL_ID_MODE: ${NATIONAL_ID_MODE:-HASH}
       NATIONAL_ID_HMAC_SECRET: ${NATIONAL_ID_HMAC_SECRET:?set NATIONAL_ID_HMAC_SECRET in .env}
-      PROVISIONING_TARGET: LOGGING
+      NATIONAL_ID_ENCRYPTION_KEY: ${NATIONAL_ID_ENCRYPTION_KEY:?set NATIONAL_ID_ENCRYPTION_KEY in .env}
+      ACCOUNT_SERVICE_URL: http://account-service:8082
+      ACCOUNT_SERVICE_CLIENT_ID: ${ACCOUNT_SERVICE_CLIENT_ID:-partner-service}
+      ACCOUNT_SERVICE_CLIENT_SECRET: ${ACCOUNT_SERVICE_CLIENT_SECRET:?set ACCOUNT_SERVICE_CLIENT_SECRET in .env}
+      OIDC_TOKEN_URI: ${OIDC_TOKEN_URI:-http://keycloak:8080/realms/tlu/protocol/openid-connect/token}
+      RETENTION_PERSONAL_DATA: ${RETENTION_PERSONAL_DATA:-P6M}
+      RETENTION_DOCUMENTS: ${RETENTION_DOCUMENTS:-P6M}
+      WEBDESKTOP_ENABLED: "false"
+      WEBDESKTOP_BASE_URL: ${WEBDESKTOP_BASE_URL:-}
+      WEBDESKTOP_USERNAME: ${WEBDESKTOP_USERNAME:-}
+      WEBDESKTOP_PASSWORD: ${WEBDESKTOP_PASSWORD:-}
       CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5173
     ports:
       - "8080:8080"
+
+  account-service:
+    build:
+      context: .
+      dockerfile: services/account-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-partner}
+      DB_USER: ${ACCOUNT_DB_USER:-account_app}
+      DB_PASSWORD: ${ACCOUNT_DB_PASSWORD}
+      OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-http://localhost:8081/realms/tlu}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${OIDC_JWK_SET_URI:-http://keycloak:8080/realms/tlu/protocol/openid-connect/certs}
+      OIDC_AUDIENCE: ${ACCOUNT_OIDC_AUDIENCE:-account-service-api}
+      OIDC_ROLES_CLAIM: ${OIDC_ROLES_CLAIM:-realm_access.roles}
+      OIDC_USER_ID_CLAIM: ${OIDC_USER_ID_CLAIM:-preferred_username}
+      # Annika Martinson -> annika.martinson@tlu.ee (set in .env, see .env.example)
+      ACCOUNT_NAME_TEMPLATE: ${ACCOUNT_NAME_TEMPLATE:?set ACCOUNT_NAME_TEMPLATE in .env}
+      ACCOUNT_RETENTION: ${ACCOUNT_RETENTION:-P90D}
+      DIRECTORY_TARGET: LOGGING
+      VIROSOFT_ENABLED: "false"
+      VIROSOFT_BASE_URL: ${VIROSOFT_BASE_URL:-}
+      VIROSOFT_USERNAME: ${VIROSOFT_USERNAME:-}
+      VIROSOFT_PASSWORD: ${VIROSOFT_PASSWORD:-}
+      OIS_ENABLED: "false"
+      OIS_BASE_URL: ${OIS_BASE_URL:-}
+      OIS_USERNAME: ${OIS_USERNAME:-}
+      OIS_PASSWORD: ${OIS_PASSWORD:-}
+    ports:
+      - "8082:8082"
 
   frontend:
     build:
       context: .
       dockerfile: frontend/Dockerfile
     depends_on:
-      - backend
+      - partner-service
+      - account-service
     environment:
-      API_UPSTREAM: http://backend:8080
+      API_UPSTREAM: http://partner-service:8080
+      ACCOUNT_API_UPSTREAM: http://account-service:8082
       OIDC_AUTHORITY: ${UI_OIDC_AUTHORITY:-http://localhost:8081/realms/tlu}
       OIDC_CLIENT_ID: ${UI_OIDC_CLIENT_ID:-partner-portal-ui}
+      # Branding: name from .env, logo from ./branding (see branding/README.md)
+      ORG_NAME: ${ORG_NAME:-Tallinn University}
+      ORG_SHORT_NAME: ${ORG_SHORT_NAME:-TLÜ}
+      ORG_LOGO: ${ORG_LOGO:-/branding/logo.svg}
+    volumes:
+      - ./branding:/usr/share/nginx/html/branding:ro
     ports:
       - "3000:8080"
 

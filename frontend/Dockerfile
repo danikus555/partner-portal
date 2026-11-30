@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Build context: repository root (the UI types are generated from api/openapi.yaml).
+# Build context: repository root (the UI types are generated from the specs in api/).
 FROM node:22-alpine AS build
 WORKDIR /workspace/frontend
 COPY frontend/package.json frontend/package-lock.json ./
@@ -10,6 +10,8 @@ RUN npm run build
 
 FROM nginx:1.27-alpine
 COPY --from=build /workspace/frontend/dist /usr/share/nginx/html
+# default branding; docker compose mounts ./branding over it
+COPY branding/ /usr/share/nginx/html/branding/
 COPY frontend/docker/default.conf.template /etc/nginx/templates/default.conf.template
 COPY frontend/docker/40-portal-config.sh /docker-entrypoint.d/40-portal-config.sh
 COPY frontend/docker/15-oidc-origin.envsh /docker-entrypoint.d/15-oidc-origin.envsh
@@ -18,7 +20,11 @@ RUN chmod +x /docker-entrypoint.d/40-portal-config.sh /docker-entrypoint.d/15-oi
  && touch /var/run/nginx.pid && chown nginx:nginx /var/run/nginx.pid
 USER nginx
 EXPOSE 8080
-ENV API_UPSTREAM=http://backend:8080 \
+ENV API_UPSTREAM=http://partner-service:8080 \
+    ACCOUNT_API_UPSTREAM=http://account-service:8082 \
     OIDC_AUTHORITY=http://localhost:8081/realms/tlu \
     OIDC_CLIENT_ID=partner-portal-ui \
-    OIDC_SCOPE="openid profile"
+    OIDC_SCOPE="openid profile" \
+    ORG_NAME="Tallinn University" \
+    ORG_SHORT_NAME="TLÜ" \
+    ORG_LOGO="/branding/logo.svg"

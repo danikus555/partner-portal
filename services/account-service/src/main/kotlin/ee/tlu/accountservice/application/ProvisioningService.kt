@@ -1,0 +1,88 @@
+package ee.tlu.accountservice.application
+
+import ee.tlu.accountservice.domain.JobStatus
+import ee.tlu.accountservice.domain.ProvisioningAction
+import ee.tlu.accountservice.domain.ProvisioningJob
+import ee.tlu.platform.kernel.NotFoundException
+import ee.tlu.platform.kernel.PageRequest
+import org.slf4j.LoggerFactory
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+
+/** The minimum a directory needs to create or change an account. */
+data class DirectoryCommand(
+    val jobId: UUID,
+    val action: ProvisioningAction,
+    val accountName: String,
+    val firstName: String,
+    val lastName: String,
+    val enabled: Boolean,
+    val activationAt: Instant?,
+    val roles: Set<String>,
+    val entitlements: Set<String>,
+) {
+    override fun toString() = "DirectoryCommand(jobId=$jobId, action=$action, enabled=$enabled)"
+}
+
+/** Port to AD DS (LDAPS) or Microsoft Graph. Must be idempotent per job id. */
+interface DirectoryGateway {
+    val target: String
+    fun apply(command: DirectoryCommand)
+}
+
+data class WorkerSettings(val maxAttempts: Int = 8, val retryBaseDelay: Duration = Duration.ofMinutes(1), val batchSize: Int = 20)
+
+@Transactional
+class ProvisioningService(
+    private val jobs: ProvisioningJobRepository,
+    private val accounts: AccountRepository,
+    private val directory: DirectoryGateway,
+    private val clock: Clock,
+    private val settings: WorkerSettings,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    fun processDue(): Int {
+        val due = jobs.lockDue(settings.batchSize)
+        due.forEach(::apply)
+        return due.size
+    }
+
+    @Transactional(readOnly = true)
+    fun get(id: UUID) = jobs.findById(id) ?: throw NotFoundException("Provisioning job")
+
+    @Transactional(readOnly = true)
+    fun list(status: JobStatus?, page: PageRequest) = jobs.list(status, page)
+
+    @Transactional(readOnly = true)
+    fun accountName(job: ProvisioningJob) = accounts.findById(job.accountId)?.accountName
+
+    fun retry(id: UUID): ProvisioningJob {
+        val job = get(id)
+        job.retry(clock.instant())
+        log.info("Provisioning job {} re-queued by a person", id)
+        return jobs.save(job)
+    }
+
+    private fun apply(job: ProvisioningJob) {
+        val now = clock.instant()
+        try {
+            val account = accounts.findById(job.accountId) ?: error("Account not found")
+            directory.apply(
+                DirectoryCommand(
+                    job.id, job.action, account.accountName ?: error("Account has no name"), account.firstName, account.lastName,
+                    job.desiredEnabled, job.activationAt, job.roles, job.entitlements,
+                ),
+            )
+            job.confirm(now)
+            log.info("Provisioning job {} confirmed by {}", job.id, directory.target)
+        } catch (e: Exception) {
+            job.fail(e.javaClass.simpleName + ": " + (e.message ?: ""), now, settings.maxAttempts, settings.retryBaseDelay)
+            log.warn("Provisioning job {} failed (attempt {}), status {}", job.id, job.attempts, job.status)
+        }
+        jobs.save(job)
+    }
+}

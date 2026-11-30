@@ -1,0 +1,100 @@
+spring:
+  application:
+    name: account-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/partner}
+    username: ${DB_USER:account_app}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8081/realms/tlu}
+          audiences: ${OIDC_AUDIENCE:account-service-api}
+
+server:
+  port: ${PORT:8082}
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN
+
+account:
+  security:
+    roles-claim: ${OIDC_ROLES_CLAIM:realm_access.roles}
+    user-id-claim: ${OIDC_USER_ID_CLAIM:preferred_username}
+    display-name-claim: name
+    role-mapping:
+      account-writer: ACCOUNT_WRITER
+      partner-manager: PARTNER_MANAGER
+      institute-manager: ACCESS_APPROVER
+      institute-secretary: ACCESS_APPROVER
+      auditor: AUDITOR
+  # Annika Martinson -> annika.martinson@tlu.ee (lower case, no diacritics, a number is added if taken)
+  name-template: ${ACCOUNT_NAME_TEMPLATE:{firstName}.{lastName}@tlu.ee}
+  lifecycle:
+    zone: Europe/Tallinn
+    activation-time: "05:00"
+    closing-time: "23:59"
+    activation-cron: "0 0 5 * * *"
+    closing-cron: "0 59 23 * * *"
+    account-retention: ${ACCOUNT_RETENTION:P90D}
+  provisioning:
+    max-attempts: 8
+    retry-base-delay: PT1M
+    batch-size: 20
+    poll-interval: PT10S
+  directory:
+    target: ${DIRECTORY_TARGET:LOGGING}
+    ad:
+      url: ${AD_URL:}
+      base-dn: ${AD_BASE_DN:}
+      bind-dn: ${AD_BIND_DN:}
+      bind-password: ${AD_BIND_PASSWORD:}
+    entra:
+      tenant-id: ${ENTRA_TENANT_ID:}
+      client-id: ${ENTRA_CLIENT_ID:}
+      client-secret: ${ENTRA_CLIENT_SECRET:}
+  # Pulled sources. Their APIs are not available yet; fill these in when they are.
+  sources:
+    poll-cron: "0 0 * * * *"
+    virosoft:
+      enabled: ${VIROSOFT_ENABLED:false}
+      base-url: ${VIROSOFT_BASE_URL:}
+      username: ${VIROSOFT_USERNAME:}
+      password: ${VIROSOFT_PASSWORD:}
+    ois:
+      enabled: ${OIS_ENABLED:false}
+      base-url: ${OIS_BASE_URL:}
+      username: ${OIS_USERNAME:}
+      password: ${OIS_PASSWORD:}

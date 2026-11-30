@@ -1,0 +1,315 @@
+openapi: 3.0.3
+info:
+  title: TLÜ Account Service API
+  version: 1.0.0
+  description: |
+    The account service is the single writer to the directory (on-prem AD DS, then Entra ID via
+    Cloud Sync). Sources (the partner service now, Virosoft and ÕIS adapters later) tell it which
+    relationships a person has, with dates. The service decides the account status, roles and the
+    activation/deactivation dates, names the account from a template (name.surname@domain) and
+    queues provisioning jobs.
+
+    * Relationships are sent as the full current set per source and person (`PUT`): idempotent,
+      older `stateVersion`s are ignored.
+    * Roles are the sum of the roles of the active relationships. The account is PLANNED before the
+      first start, ACTIVE from the start date morning, INACTIVE after 23:59 of the last end date and
+      deleted after the account retention period.
+    * Only names are received; no national identifiers.
+  license:
+    name: Proprietary
+servers:
+  - url: http://localhost:8082
+security:
+  - bearerAuth: []
+tags:
+  - name: Accounts
+  - name: Provisioning
+
+paths:
+  /api/v1/accounts/{source}/{sourcePersonId}/relationships:
+    put:
+      tags: [Accounts]
+      operationId: putRelationships
+      summary: Replace the relationships one source has for one person (service role ACCOUNT_WRITER)
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/SourcePersonId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RelationshipSet' }
+      responses:
+        '202':
+          description: Accepted. A provisioning job is queued when the directory must change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountUpdateAccepted' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/accounts/{source}/{sourcePersonId}:
+    get:
+      tags: [Accounts]
+      operationId: getAccount
+      parameters:
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/SourcePersonId'
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/accounts:
+    get:
+      tags: [Accounts]
+      operationId: listAccounts
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/AccountStatus' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: A page of accounts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountPage' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/provisioning/jobs:
+    get:
+      tags: [Provisioning]
+      operationId: listProvisioningJobs
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ProvisioningJobStatus' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: A page of provisioning jobs, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProvisioningJobPage' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/provisioning/jobs/{jobId}:
+    get:
+      tags: [Provisioning]
+      operationId: getProvisioningJob
+      parameters: [ { $ref: '#/components/parameters/JobId' } ]
+      responses:
+        '200':
+          description: Provisioning job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProvisioningJob' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/provisioning/jobs/{jobId}/retry:
+    post:
+      tags: [Provisioning]
+      operationId: retryProvisioningJob
+      summary: Controlled retry of a failed or dead-lettered job (access approver)
+      parameters: [ { $ref: '#/components/parameters/JobId' } ]
+      responses:
+        '202':
+          description: Job re-queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProvisioningJob' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Source:
+      name: source
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/SourceSystem' }
+    SourcePersonId:
+      name: sourcePersonId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    Size:
+      name: size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    Problem:
+      description: RFC 9457 problem details
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+
+    SourceSystem:
+      type: string
+      enum: [PARTNER_PORTAL, VIROSOFT, OIS]
+
+    RelationshipSet:
+      type: object
+      required: [requestId, stateVersion, firstName, lastName, relationships]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+          description: Idempotency key. A provisioning job created for this update gets this id.
+        stateVersion:
+          type: integer
+          format: int64
+          description: Monotonic per source and person; older versions are ignored.
+        firstName: { type: string, minLength: 1, maxLength: 100 }
+        lastName: { type: string, minLength: 1, maxLength: 100 }
+        relationships:
+          type: array
+          maxItems: 50
+          description: All current relationships from this source. An empty list ends them all.
+          items: { $ref: '#/components/schemas/Relationship' }
+
+    Relationship:
+      type: object
+      required: [relationshipId, roles, validFrom, validUntil]
+      properties:
+        relationshipId: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+        roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [PARTNER, LECTURER, EMPLOYEE, STUDENT]
+        entitlements:
+          type: array
+          maxItems: 20
+          items: { type: string, pattern: '^[A-Z0-9_-]{2,64}$' }
+        validFrom: { type: string, format: date }
+        validUntil: { type: string, format: date }
+
+    AccountUpdateAccepted:
+      type: object
+      required: [status, accountStatus]
+      properties:
+        status:
+          type: string
+          enum: [ACCEPTED, IGNORED_STALE]
+        accountStatus: { $ref: '#/components/schemas/AccountStatus' }
+        accountName: { type: string }
+        email: { type: string }
+        provisioningJobId: { type: string, format: uuid }
+
+    AccountStatus:
+      type: string
+      enum: [NONE, PLANNED, ACTIVE, INACTIVE, DELETED]
+
+    Account:
+      type: object
+      required: [source, sourcePersonId, status, statusSince, roles, entitlements, relationships]
+      properties:
+        source: { $ref: '#/components/schemas/SourceSystem' }
+        sourcePersonId: { type: string }
+        accountName: { type: string }
+        email: { type: string }
+        displayName: { type: string }
+        status: { $ref: '#/components/schemas/AccountStatus' }
+        statusSince: { type: string, format: date }
+        roles:
+          type: array
+          items: { type: string }
+        entitlements:
+          type: array
+          items: { type: string }
+        nextActivation: { type: string, format: date-time }
+        relationships:
+          type: array
+          items: { $ref: '#/components/schemas/Relationship' }
+
+    AccountPage:
+      type: object
+      required: [items, page, size, totalElements]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Account' }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+
+    ProvisioningAction:
+      type: string
+      enum: [PREPARE_ACCOUNT, ACTIVATE_ACCOUNT, UPDATE_ENTITLEMENTS, DEACTIVATE_ACCOUNT, DELETE_ACCOUNT]
+    ProvisioningJobStatus:
+      type: string
+      enum: [PENDING, CONFIRMED, FAILED, DEAD_LETTER]
+    ProvisioningJob:
+      type: object
+      required: [jobId, action, target, status, attempts, requestedAt]
+      properties:
+        jobId: { type: string, format: uuid }
+        action: { $ref: '#/components/schemas/ProvisioningAction' }
+        target: { type: string, example: AD_DS }
+        status: { $ref: '#/components/schemas/ProvisioningJobStatus' }
+        accountName: { type: string }
+        desiredAccountEnabled: { type: boolean }
+        activationAt: { type: string, format: date-time }
+        roles:
+          type: array
+          items: { type: string }
+        entitlements:
+          type: array
+          items: { type: string }
+        attempts: { type: integer }
+        lastError: { type: string }
+        requestedAt: { type: string, format: date-time }
+        confirmedAt: { type: string, format: date-time }
+    ProvisioningJobPage:
+      type: object
+      required: [items, page, size, totalElements]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ProvisioningJob' }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }

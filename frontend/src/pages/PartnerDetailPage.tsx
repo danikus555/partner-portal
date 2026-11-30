@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { config } from '../config'
 import { Link, useParams } from 'react-router-dom'
 import { api, describeError, unwrap, type Schemas } from '../api/client'
 import { useSession } from '../auth/AuthContext'
@@ -78,8 +79,8 @@ export function PartnerDetailPage() {
         <dl className="facts">
           <dt>Registry code</dt><dd>{partner.organization.registryCode}</dd>
           <dt>Status</dt><dd><StatusBadge status={partner.status} /></dd>
-          <dt>Source</dt><dd>{partner.source === 'SELF_REGISTRATION' ? 'Self-registered' : 'TLÜ staff'}</dd>
-          <dt>TLÜ owner</dt><dd>{partner.tluOwnerId ?? partner.tluContactEmail ?? '—'}</dd>
+          <dt>Source</dt><dd>{partner.source === 'SELF_REGISTRATION' ? 'Self-registered' : `${config.orgShortName} staff`}</dd>
+          <dt>{config.orgShortName} owner</dt><dd>{partner.tluOwnerId ?? partner.tluContactEmail ?? '—'}</dd>
           {partner.decisionReason && (<><dt>Decision reason</dt><dd>{partner.decisionReason}</dd></>)}
         </dl>
         <ErrorBox message={error} />
@@ -137,7 +138,7 @@ export function PartnerDetailPage() {
             </Field>
             <Field label="From"><input type="date" value={agreement.validFrom} onChange={(e) => setAgreement({ ...agreement, validFrom: e.target.value })} /></Field>
             <Field label="Until"><input type="date" value={agreement.validUntil} onChange={(e) => setAgreement({ ...agreement, validUntil: e.target.value })} /></Field>
-            <Field label="TLÜ sponsor id"><input value={agreement.responsiblePersonId} onChange={(e) => setAgreement({ ...agreement, responsiblePersonId: e.target.value })} /></Field>
+            <Field label={`${config.orgShortName} sponsor id`}><input value={agreement.responsiblePersonId} onChange={(e) => setAgreement({ ...agreement, responsiblePersonId: e.target.value })} /></Field>
             <Field label="Document reference"><input value={agreement.documentReference} placeholder="WebDesktop link" onChange={(e) => setAgreement({ ...agreement, documentReference: e.target.value })} /></Field>
             <button type="submit">Add agreement</button>
           </form>

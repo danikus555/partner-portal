@@ -1,0 +1,119 @@
+spring:
+  application:
+    name: partner-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/partner}
+    username: ${DB_USER:partner_app}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: ${DOCUMENT_MAX_SIZE:10MB}
+      max-request-size: ${DOCUMENT_MAX_SIZE:10MB}
+      file-size-threshold: 1MB
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Keycloak locally; for Entra ID: https://login.microsoftonline.com/<tenant-id>/v2.0
+          issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8081/realms/tlu}
+          # Optional: set SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI to fetch keys from an internal URL
+          # when the public issuer host is not reachable from the container (see docker-compose.yml).
+          audiences: ${OIDC_AUDIENCE:partner-portal-api}
+      # The partner service calls the account service as itself (client credentials).
+      # Keycloak locally; for Entra ID: an app registration with an application role for the account service API.
+      client:
+        registration:
+          account-service:
+            provider: idp
+            client-id: ${ACCOUNT_SERVICE_CLIENT_ID:partner-service}
+            client-secret: ${ACCOUNT_SERVICE_CLIENT_SECRET:}
+            authorization-grant-type: client_credentials
+            scope: ${ACCOUNT_SERVICE_SCOPE:}
+        provider:
+          idp:
+            token-uri: ${OIDC_TOKEN_URI:http://localhost:8081/realms/tlu/protocol/openid-connect/token}
+
+server:
+  port: 8080
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+  forward-headers-strategy: framework
+  tomcat:
+    max-swallow-size: 11MB
+    max-http-form-post-size: 1MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN
+
+portal:
+  time-zone: Europe/Tallinn
+  security:
+    roles-claim: ${OIDC_ROLES_CLAIM:realm_access.roles}
+    user-id-claim: ${OIDC_USER_ID_CLAIM:preferred_username}
+    display-name-claim: name
+    # provider role or Entra group -> portal role; the institute manager and secretary approve
+    role-mapping:
+      partner-manager: PARTNER_MANAGER
+      institute-manager: ACCESS_APPROVER
+      institute-secretary: ACCESS_APPROVER
+      auditor: AUDITOR
+  identity:
+    national-id-hmac-secret: ${NATIONAL_ID_HMAC_SECRET:}
+    national-id-encryption-key: ${NATIONAL_ID_ENCRYPTION_KEY:}
+  account-service:
+    base-url: ${ACCOUNT_SERVICE_URL:http://localhost:8082}
+    client-registration-id: account-service
+    connect-timeout: PT5S
+    read-timeout: PT15S
+    max-attempts: 8
+    retry-base-delay: PT1M
+    batch-size: 20
+    poll-interval: PT10S
+  documents:
+    max-size: ${DOCUMENT_MAX_SIZE:10MB}
+    max-per-agreement: 20
+  # Document management system. Not connected yet: the API, user and password are placeholders.
+  webdesktop:
+    enabled: ${WEBDESKTOP_ENABLED:false}
+    base-url: ${WEBDESKTOP_BASE_URL:}
+    username: ${WEBDESKTOP_USERNAME:}
+    password: ${WEBDESKTOP_PASSWORD:}
+  retention:
+    personal-data: ${RETENTION_PERSONAL_DATA:P6M}
+    documents: ${RETENTION_DOCUMENTS:P6M}
+  lifecycle:
+    cron: "0 5 0 * * *"
+  registration:
+    privacy-notice-version: "2026-11"
+    rate-limit-per-minute: 10
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}

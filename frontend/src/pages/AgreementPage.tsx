@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { config } from '../config'
 import { Link, useParams } from 'react-router-dom'
-import { api, describeError, unwrap, type Schemas } from '../api/client'
+import { api, describeError, downloadFile, unwrap, type Schemas } from '../api/client'
 import { useSession } from '../auth/AuthContext'
 import { formatDate, ErrorBox, Field, Section, StatusBadge } from '../components/ui'
 import { AccessRequestTable } from './AccessRequestTable'
+import { isValidNationalId } from '../validation'
+import { DocumentsSection } from './DocumentsSection'
 
 export function AgreementPage() {
   const { agreementId = '' } = useParams()
@@ -15,7 +18,7 @@ export function AgreementPage() {
   const [notice, setNotice] = useState<string>()
   const [newUntil, setNewUntil] = useState('')
   const [person, setPerson] = useState({
-    firstName: '', lastName: '', email: '', nationalId: '', lecturer: false, entitlements: '', validFrom: '', validUntil: '',
+    firstName: '', lastName: '', email: '', nationalIdCountry: 'EE', nationalId: '', lecturer: false, entitlements: '', validFrom: '', validUntil: '',
   })
 
   const load = useCallback(async () => {
@@ -62,15 +65,21 @@ export function AgreementPage() {
   const prefill = (w: Schemas['ProposedWorker']) =>
     setPerson({ ...person, firstName: w.firstName, lastName: w.lastName, email: w.email, validFrom: w.validFrom, validUntil: w.validUntil })
 
+  const nationalIdOk = isValidNationalId(person.nationalIdCountry, person.nationalId)
+
   const addPerson = (e: FormEvent) => {
     e.preventDefault()
+    if (!nationalIdOk) {
+      setError(person.nationalIdCountry === 'EE' ? 'The Estonian personal code is not valid.' : 'Enter the national identifier and its 2-letter country code.')
+      return
+    }
     void act(async () => {
       const created = unwrap(await api.POST('/api/v1/access-requests', {
         body: {
           agreementId,
           person: {
             firstName: person.firstName, lastName: person.lastName, email: person.email,
-            nationalIdentifier: person.nationalId ? { country: 'EE', value: person.nationalId } : undefined,
+            nationalIdentifier: { country: person.nationalIdCountry, value: person.nationalId },
           },
           affiliations: person.lecturer ? ['PARTNER', 'LECTURER'] : ['PARTNER'],
           requestedEntitlements: person.entitlements.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
@@ -78,7 +87,7 @@ export function AgreementPage() {
           validUntil: person.validUntil,
         },
       }))
-      setPerson({ firstName: '', lastName: '', email: '', nationalId: '', lecturer: false, entitlements: '', validFrom: '', validUntil: '' })
+      setPerson({ firstName: '', lastName: '', email: '', nationalIdCountry: 'EE', nationalId: '', lecturer: false, entitlements: '', validFrom: '', validUntil: '' })
       setNotice(created.status === 'MANUAL_REVIEW'
         ? 'The person partly matches existing records. An approver must resolve the identity before approval.'
         : 'Access request created; it waits for approval by an access approver.')
@@ -102,7 +111,7 @@ export function AgreementPage() {
           <dt>Type</dt><dd>{agreement.agreementType}</dd>
           <dt>Valid</dt><dd>{agreement.validFrom} – {agreement.validUntil}</dd>
           <dt>Status</dt><dd><StatusBadge status={agreement.status} /></dd>
-          <dt>TLÜ sponsor</dt><dd>{agreement.responsiblePersonId}</dd>
+          <dt>{config.orgShortName} sponsor</dt><dd>{agreement.responsiblePersonId}</dd>
           <dt>Created</dt><dd>{agreement.createdBy}, {formatDate(agreement.createdAt)}</dd>
           {agreement.approvedBy && (<><dt>Approved</dt><dd>{agreement.approvedBy}, {formatDate(agreement.approvedAt)} (version {agreement.approvedVersion})</dd></>)}
           {agreement.documentReference && (<><dt>Document</dt><dd>{agreement.documentReference}</dd></>)}
@@ -117,6 +126,8 @@ export function AgreementPage() {
         {notice && <p className="notice">{notice}</p>}
         <ErrorBox message={error} />
       </Section>
+
+      <DocumentsSection agreementId={agreementId} canUpload={(isManager || isApprover) && open} onError={setError} download={downloadFile} />
 
       <Section title="People and access">
         <AccessRequestTable requests={requests} onChanged={load} onError={setError} />
@@ -134,8 +145,13 @@ export function AgreementPage() {
               <Field label="First name"><input value={person.firstName} onChange={(e) => setPerson({ ...person, firstName: e.target.value })} /></Field>
               <Field label="Last name"><input value={person.lastName} onChange={(e) => setPerson({ ...person, lastName: e.target.value })} /></Field>
               <Field label="E-mail"><input type="email" value={person.email} onChange={(e) => setPerson({ ...person, email: e.target.value })} /></Field>
-              <Field label="Personal code (optional)" hint="Used only for matching; stored as a keyed hash">
-                <input value={person.nationalId} autoComplete="off" onChange={(e) => setPerson({ ...person, nationalId: e.target.value.trim() })} />
+              <Field label="Country" hint="Country that issued the identifier">
+                <input value={person.nationalIdCountry} maxLength={2} size={3} required autoComplete="off"
+                  onChange={(e) => setPerson({ ...person, nationalIdCountry: e.target.value.trim().toUpperCase() })} />
+              </Field>
+              <Field label="Personal code" hint="Required. Stored encrypted; shown masked">
+                <input value={person.nationalId} required autoComplete="off" aria-invalid={person.nationalId !== '' && !nationalIdOk}
+                  onChange={(e) => setPerson({ ...person, nationalId: e.target.value.trim() })} />
               </Field>
               <Field label="From"><input type="date" value={person.validFrom} min={agreement.validFrom} max={agreement.validUntil} onChange={(e) => setPerson({ ...person, validFrom: e.target.value })} /></Field>
               <Field label="Until"><input type="date" value={person.validUntil} min={agreement.validFrom} max={agreement.validUntil} onChange={(e) => setPerson({ ...person, validUntil: e.target.value })} /></Field>
