@@ -1,0 +1,75 @@
+# Local MVP stack: PostgreSQL, Keycloak (stand-in OIDC provider until Entra ID is connected),
+# the Spring Boot partner service and the React portal behind nginx.
+#   cp .env.example .env && docker compose up --build
+#   Portal: http://localhost:3000   API: http://localhost:8080   Keycloak: http://localhost:8081
+name: tlu-partner-portal
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-partner}
+      POSTGRES_USER: ${POSTGRES_USER:-partner_owner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      APP_DB_USER: ${APP_DB_USER:-partner_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/01-app-user.sh:/docker-entrypoint-initdb.d/01-app-user.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+    # not published: only the backend reaches the database
+
+  keycloak:
+    image: keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_HOSTNAME: http://localhost:8081
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./infra/keycloak/tlu-realm.json:/opt/keycloak/data/import/tlu-realm.json:ro
+    ports:
+      - "8081:8080"
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-partner}
+      DB_USER: ${APP_DB_USER:-partner_app}
+      DB_PASSWORD: ${APP_DB_PASSWORD}
+      OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-http://localhost:8081/realms/tlu}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${OIDC_JWK_SET_URI:-http://keycloak:8080/realms/tlu/protocol/openid-connect/certs}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:-partner-portal-api}
+      OIDC_ROLES_CLAIM: ${OIDC_ROLES_CLAIM:-realm_access.roles}
+      OIDC_USER_ID_CLAIM: ${OIDC_USER_ID_CLAIM:-preferred_username}
+      NATIONAL_ID_MODE: ${NATIONAL_ID_MODE:-HASH}
+      NATIONAL_ID_HMAC_SECRET: ${NATIONAL_ID_HMAC_SECRET:?set NATIONAL_ID_HMAC_SECRET in .env}
+      PROVISIONING_TARGET: LOGGING
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5173
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    depends_on:
+      - backend
+    environment:
+      API_UPSTREAM: http://backend:8080
+      OIDC_AUTHORITY: ${UI_OIDC_AUTHORITY:-http://localhost:8081/realms/tlu}
+      OIDC_CLIENT_ID: ${UI_OIDC_CLIENT_ID:-partner-portal-ui}
+    ports:
+      - "3000:8080"
+
+volumes:
+  pgdata:

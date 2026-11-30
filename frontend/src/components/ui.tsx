@@ -1,0 +1,38 @@
+import type { ReactNode } from 'react'
+
+export function StatusBadge({ status }: { status: string }) {
+  return <span className={`badge badge-${status.toLowerCase()}`}>{status.replaceAll('_', ' ')}</span>
+}
+
+export function ErrorBox({ message }: { message?: string }) {
+  if (!message) return null
+  return (
+    <div className="error" role="alert">
+      {message}
+    </div>
+  )
+}
+
+export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      {children}
+      {hint && <small>{hint}</small>}
+    </label>
+  )
+}
+
+export function Section({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
+  return (
+    <section className="card">
+      <header className="card-header">
+        <h2>{title}</h2>
+        <div className="actions">{actions}</div>
+      </header>
+      {children}
+    </section>
+  )
+}
+
+export const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString('et-EE') : '')

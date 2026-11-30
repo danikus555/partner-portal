@@ -1,0 +1,89 @@
+{
+  "realm": "tlu",
+  "displayName": "TLÜ (local development stand-in for Entra ID)",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "roles": {
+    "realm": [
+      { "name": "partner-manager", "description": "Registers partners, agreements and access requests (lepinguhaldur)" },
+      { "name": "access-approver", "description": "Approves partners, agreements and access; four-eyes with the requester" },
+      { "name": "auditor", "description": "Reads everything including the audit trail" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "partner-portal-ui",
+      "name": "TLÜ partner portal (SPA)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:3000/*", "http://localhost:5173/*"],
+      "webOrigins": ["http://localhost:3000", "http://localhost:5173"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:5173/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "partner-portal-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "partner-portal-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "partner-portal-api",
+      "name": "TLÜ partner service API (audience only)",
+      "enabled": true,
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false
+    }
+  ],
+  "users": [
+    {
+      "username": "manager",
+      "firstName": "Mari",
+      "lastName": "Manager",
+      "email": "manager@tlu.example",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "manager-dev-password", "temporary": false }],
+      "realmRoles": ["partner-manager"]
+    },
+    {
+      "username": "approver",
+      "firstName": "Aare",
+      "lastName": "Approver",
+      "email": "approver@tlu.example",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "approver-dev-password", "temporary": false }],
+      "realmRoles": ["access-approver"]
+    },
+    {
+      "username": "auditor",
+      "firstName": "Anu",
+      "lastName": "Auditor",
+      "email": "auditor@tlu.example",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "auditor-dev-password", "temporary": false }],
+      "realmRoles": ["auditor"]
+    }
+  ]
+}

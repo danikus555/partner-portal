@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { api, describeError, unwrap, type Schemas } from '../api/client'
+import { useSession } from '../auth/AuthContext'
+import { formatDate, ErrorBox, Field, Section, StatusBadge } from '../components/ui'
+import { AccessRequestTable } from './AccessRequestTable'
+
+export function AgreementPage() {
+  const { agreementId = '' } = useParams()
+  const session = useSession()
+  const [agreement, setAgreement] = useState<Schemas['Agreement']>()
+  const [requests, setRequests] = useState<Schemas['AccessRequest'][]>([])
+  const [partner, setPartner] = useState<Schemas['Partner']>()
+  const [error, setError] = useState<string>()
+  const [notice, setNotice] = useState<string>()
+  const [newUntil, setNewUntil] = useState('')
+  const [person, setPerson] = useState({
+    firstName: '', lastName: '', email: '', nationalId: '', lecturer: false, entitlements: '', validFrom: '', validUntil: '',
+  })
+
+  const load = useCallback(async () => {
+    try {
+      const path = { params: { path: { agreementId } } }
+      const a = unwrap(await api.GET('/api/v1/agreements/{agreementId}', path))
+      setAgreement(a)
+      setNewUntil(a.validUntil)
+      setRequests(unwrap(await api.GET('/api/v1/agreements/{agreementId}/access-requests', path)))
+      setPartner(unwrap(await api.GET('/api/v1/partners/{partnerId}', { params: { path: { partnerId: a.partnerId } } })))
+    } catch (e) {
+      setError(describeError(e))
+    }
+  }, [agreementId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function act(action: () => Promise<unknown>, message?: string) {
+    setError(undefined)
+    setNotice(undefined)
+    try {
+      await action()
+      if (message) setNotice(message)
+      await load()
+    } catch (e) {
+      setError(describeError(e))
+    }
+  }
+
+  const path = { params: { path: { agreementId } } }
+  const approve = () => act(async () => unwrap(await api.POST('/api/v1/agreements/{agreementId}/approve', path)), 'Agreement approved.')
+  const extend = (e: FormEvent) => {
+    e.preventDefault()
+    void act(async () => unwrap(await api.PATCH('/api/v1/agreements/{agreementId}', {
+      ...path, body: { validUntil: newUntil, expectedVersion: agreement?.version },
+    })), 'Validity updated. Access that ended with the agreement follows the new date.')
+  }
+  const terminate = () => {
+    const reason = window.prompt('Reason for terminating the agreement')
+    if (reason) void act(async () => unwrap(await api.POST('/api/v1/agreements/{agreementId}/terminate', { ...path, body: { reason } })), 'Agreement terminated; its access is revoked.')
+  }
+  const prefill = (w: Schemas['ProposedWorker']) =>
+    setPerson({ ...person, firstName: w.firstName, lastName: w.lastName, email: w.email, validFrom: w.validFrom, validUntil: w.validUntil })
+
+  const addPerson = (e: FormEvent) => {
+    e.preventDefault()
+    void act(async () => {
+      const created = unwrap(await api.POST('/api/v1/access-requests', {
+        body: {
+          agreementId,
+          person: {
+            firstName: person.firstName, lastName: person.lastName, email: person.email,
+            nationalIdentifier: person.nationalId ? { country: 'EE', value: person.nationalId } : undefined,
+          },
+          affiliations: person.lecturer ? ['PARTNER', 'LECTURER'] : ['PARTNER'],
+          requestedEntitlements: person.entitlements.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
+          validFrom: person.validFrom,
+          validUntil: person.validUntil,
+        },
+      }))
+      setPerson({ firstName: '', lastName: '', email: '', nationalId: '', lecturer: false, entitlements: '', validFrom: '', validUntil: '' })
+      setNotice(created.status === 'MANUAL_REVIEW'
+        ? 'The person partly matches existing records. An approver must resolve the identity before approval.'
+        : 'Access request created; it waits for approval by an access approver.')
+    })
+  }
+
+  if (!agreement) return <ErrorBox message={error} />
+  const isApprover = session.hasRole('ACCESS_APPROVER')
+  const isManager = session.hasRole('PARTNER_MANAGER')
+  const open = agreement.status === 'APPROVED' || agreement.status === 'PENDING_APPROVAL'
+
+  return (
+    <>
+      <Section title={`Agreement ${agreement.agreementNumber}`}
+        actions={<>
+          {agreement.status === 'PENDING_APPROVAL' && isApprover && <button onClick={approve}>Approve</button>}
+          {open && isApprover && <button className="secondary" onClick={terminate}>Terminate</button>}
+        </>}>
+        <dl className="facts">
+          <dt>Partner</dt><dd>{partner && <Link to={`/staff/partners/${partner.id}`}>{partner.organization.name}</Link>}</dd>
+          <dt>Type</dt><dd>{agreement.agreementType}</dd>
+          <dt>Valid</dt><dd>{agreement.validFrom} – {agreement.validUntil}</dd>
+          <dt>Status</dt><dd><StatusBadge status={agreement.status} /></dd>
+          <dt>TLÜ sponsor</dt><dd>{agreement.responsiblePersonId}</dd>
+          <dt>Created</dt><dd>{agreement.createdBy}, {formatDate(agreement.createdAt)}</dd>
+          {agreement.approvedBy && (<><dt>Approved</dt><dd>{agreement.approvedBy}, {formatDate(agreement.approvedAt)} (version {agreement.approvedVersion})</dd></>)}
+          {agreement.documentReference && (<><dt>Document</dt><dd>{agreement.documentReference}</dd></>)}
+          {agreement.terminationReason && (<><dt>Termination reason</dt><dd>{agreement.terminationReason}</dd></>)}
+        </dl>
+        {open && (isApprover || (isManager && agreement.status === 'PENDING_APPROVAL')) && (
+          <form className="inline-form" onSubmit={extend}>
+            <Field label="Valid until"><input type="date" value={newUntil} onChange={(e) => setNewUntil(e.target.value)} /></Field>
+            <button type="submit" className="secondary">Change validity</button>
+          </form>
+        )}
+        {notice && <p className="notice">{notice}</p>}
+        <ErrorBox message={error} />
+      </Section>
+
+      <Section title="People and access">
+        <AccessRequestTable requests={requests} onChanged={load} onError={setError} />
+        {isManager && agreement.status === 'APPROVED' && (
+          <>
+            <h3>Add a person who does the work</h3>
+            {partner && partner.proposedWorkers.length > 0 && (
+              <p className="muted">Proposed by the partner:{' '}
+                {partner.proposedWorkers.map((w) => (
+                  <button key={w.id} type="button" className="link" onClick={() => prefill(w)}>{w.firstName} {w.lastName}</button>
+                ))}
+              </p>
+            )}
+            <form className="inline-form" onSubmit={addPerson}>
+              <Field label="First name"><input value={person.firstName} onChange={(e) => setPerson({ ...person, firstName: e.target.value })} /></Field>
+              <Field label="Last name"><input value={person.lastName} onChange={(e) => setPerson({ ...person, lastName: e.target.value })} /></Field>
+              <Field label="E-mail"><input type="email" value={person.email} onChange={(e) => setPerson({ ...person, email: e.target.value })} /></Field>
+              <Field label="Personal code (optional)" hint="Used only for matching; stored as a keyed hash">
+                <input value={person.nationalId} autoComplete="off" onChange={(e) => setPerson({ ...person, nationalId: e.target.value.trim() })} />
+              </Field>
+              <Field label="From"><input type="date" value={person.validFrom} min={agreement.validFrom} max={agreement.validUntil} onChange={(e) => setPerson({ ...person, validFrom: e.target.value })} /></Field>
+              <Field label="Until"><input type="date" value={person.validUntil} min={agreement.validFrom} max={agreement.validUntil} onChange={(e) => setPerson({ ...person, validUntil: e.target.value })} /></Field>
+              <Field label="Entitlements" hint="Comma separated, e.g. APP-TEACHING-PORTAL">
+                <input value={person.entitlements} onChange={(e) => setPerson({ ...person, entitlements: e.target.value })} />
+              </Field>
+              {agreement.agreementType === 'TEACHING' && (
+                <label className="checkbox"><input type="checkbox" checked={person.lecturer} onChange={(e) => setPerson({ ...person, lecturer: e.target.checked })} /><span>Lecturer</span></label>
+              )}
+              <button type="submit">Request access</button>
+            </form>
+          </>
+        )}
+      </Section>
+    </>
+  )
+}
