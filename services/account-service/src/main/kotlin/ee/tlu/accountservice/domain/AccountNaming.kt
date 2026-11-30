@@ -1,0 +1,40 @@
+package ee.tlu.accountservice.domain
+
+import java.text.Normalizer
+
+/**
+ * Account names from a template, e.g. "{firstName}.{lastName}@tlu.ee":
+ * "Annika Martinson" -> "annika.martinson@tlu.ee", "Jüri Õun" -> "juri.oun@tlu.ee".
+ * Lower case, diacritics removed, spaces become hyphens, other characters dropped.
+ * When the name is taken, a number is added before the domain: "annika.martinson2@tlu.ee".
+ */
+class AccountNameTemplate(private val template: String) {
+    init {
+        require("{firstName}" in template && "{lastName}" in template) {
+            "account name template must contain {firstName} and {lastName}: $template"
+        }
+        require(template.count { it == '@' } == 1) { "account name template must contain exactly one @" }
+    }
+
+    fun nameFor(firstName: String, lastName: String, isTaken: (String) -> Boolean): String {
+        val base = template.replace("{firstName}", normalise(firstName)).replace("{lastName}", normalise(lastName))
+        if (!isTaken(base)) return base
+        val (local, domain) = base.split('@', limit = 2)
+        return (2..MAX_SUFFIX).asSequence().map { "$local$it@$domain" }.firstOrNull { !isTaken(it) }
+            ?: error("No free account name for this person")
+    }
+
+    companion object {
+        private const val MAX_SUFFIX = 999
+        private val MARKS = Regex("\\p{M}+")
+        private val SPACES = Regex("\\s+")
+        private val NOT_ALLOWED = Regex("[^a-z0-9-]")
+
+        fun normalise(part: String): String {
+            val ascii = Normalizer.normalize(part.trim().lowercase(), Normalizer.Form.NFD).replace(MARKS, "")
+                .replace("ß", "ss").replace("ø", "o").replace("æ", "ae").replace("ł", "l").replace("đ", "d")
+            val cleaned = NOT_ALLOWED.replace(SPACES.replace(ascii, "-"), "").replace(Regex("-+"), "-").trim('-')
+            return cleaned.ifEmpty { "x" }
+        }
+    }
+}

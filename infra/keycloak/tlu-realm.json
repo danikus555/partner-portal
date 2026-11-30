@@ -11,9 +11,26 @@
   "ssoSessionIdleTimeout": 1800,
   "roles": {
     "realm": [
-      { "name": "partner-manager", "description": "Registers partners, agreements and access requests (lepinguhaldur)" },
-      { "name": "access-approver", "description": "Approves partners, agreements and access; four-eyes with the requester" },
-      { "name": "auditor", "description": "Reads everything including the audit trail" }
+      {
+        "name": "partner-manager",
+        "description": "Contract manager: registers partners, agreements, documents and access requests"
+      },
+      {
+        "name": "institute-manager",
+        "description": "Institute manager: approves partners, agreements and access (four-eyes with the requester)"
+      },
+      {
+        "name": "institute-secretary",
+        "description": "Institute secretary: approves partners, agreements and access (four-eyes with the requester)"
+      },
+      {
+        "name": "auditor",
+        "description": "Reads everything including the audit trail"
+      },
+      {
+        "name": "account-writer",
+        "description": "Service role: may send relationships to the account service"
+      }
     ]
   },
   "clients": [
@@ -26,8 +43,14 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://localhost:3000/*", "http://localhost:5173/*"],
-      "webOrigins": ["http://localhost:3000", "http://localhost:5173"],
+      "redirectUris": [
+        "http://localhost:3000/*",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000",
+        "http://localhost:5173"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:5173/*"
@@ -42,6 +65,16 @@
             "access.token.claim": "true",
             "id.token.claim": "false"
           }
+        },
+        {
+          "name": "account-service-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "account-service-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
         }
       ]
     },
@@ -52,6 +85,37 @@
       "bearerOnly": true,
       "publicClient": false,
       "standardFlowEnabled": false
+    },
+    {
+      "clientId": "account-service-api",
+      "name": "TLÜ account service API (audience only)",
+      "enabled": true,
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false
+    },
+    {
+      "clientId": "partner-service",
+      "name": "Partner service calling the account service (client credentials)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "partner-service-dev-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "account-service-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "account-service-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -62,18 +126,52 @@
       "email": "manager@tlu.example",
       "emailVerified": true,
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "manager-dev-password", "temporary": false }],
-      "realmRoles": ["partner-manager"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "manager-dev-password",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "partner-manager"
+      ]
     },
     {
-      "username": "approver",
-      "firstName": "Aare",
-      "lastName": "Approver",
-      "email": "approver@tlu.example",
+      "username": "instmanager",
+      "firstName": "Ingrid",
+      "lastName": "Institute-Manager",
+      "email": "instmanager@tlu.example",
       "emailVerified": true,
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "approver-dev-password", "temporary": false }],
-      "realmRoles": ["access-approver"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "instmanager-dev-password",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "institute-manager"
+      ]
+    },
+    {
+      "username": "secretary",
+      "firstName": "Siret",
+      "lastName": "Secretary",
+      "email": "secretary@tlu.example",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "secretary-dev-password",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "institute-secretary"
+      ]
     },
     {
       "username": "auditor",
@@ -82,8 +180,24 @@
       "email": "auditor@tlu.example",
       "emailVerified": true,
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "auditor-dev-password", "temporary": false }],
-      "realmRoles": ["auditor"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "auditor-dev-password",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "auditor"
+      ]
+    },
+    {
+      "username": "service-account-partner-service",
+      "enabled": true,
+      "serviceAccountClientId": "partner-service",
+      "realmRoles": [
+        "account-writer"
+      ]
     }
   ]
 }

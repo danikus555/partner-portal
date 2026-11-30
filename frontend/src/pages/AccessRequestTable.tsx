@@ -41,7 +41,7 @@ export function AccessRequestTable({ requests, onChanged, onError, showAgreement
       <tbody>
         {requests.map((r) => (
           <tr key={r.id}>
-            <td>{r.person.firstName} {r.person.lastName}<br /><small className="muted">{r.person.email}</small></td>
+            <td>{r.person.firstName} {r.person.lastName}<br /><small className="muted">{r.person.email}{r.person.nationalIdentifierMasked && <> · {r.person.nationalIdentifierMasked}</>}</small></td>
             {showAgreement && <td><Link to={`/staff/agreements/${r.agreementId}`}>open</Link></td>}
             <td>{r.affiliations.join(', ')}{r.requestedEntitlements.length > 0 && <><br /><small className="muted">{r.requestedEntitlements.join(', ')}</small></>}</td>
             <td>{r.validFrom} – {r.validUntil}</td>

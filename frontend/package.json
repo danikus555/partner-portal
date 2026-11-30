@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "generate:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts",
+    "generate:api": "openapi-typescript ../api/partner-service.yaml -o src/api/schema.d.ts && openapi-typescript ../api/account-service.yaml -o src/api/account-schema.d.ts",
     "dev": "npm run generate:api && vite",
     "build": "npm run generate:api && tsc -b && vite build",
     "test": "npm run generate:api && vitest run",

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { config } from '../config'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, describeError, unwrap, type Schemas } from '../api/client'
 import { useSession } from '../auth/AuthContext'
@@ -49,7 +50,7 @@ export function PartnersPage() {
           <form className="inline-form" onSubmit={register}>
             <Field label="Registry code"><input value={form.registryCode} maxLength={8} onChange={(e) => setForm({ ...form, registryCode: e.target.value.trim() })} /></Field>
             <Field label="Company name"><input value={form.name} maxLength={200} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Field label="TLÜ owner id"><input value={form.tluOwnerId} maxLength={64} onChange={(e) => setForm({ ...form, tluOwnerId: e.target.value })} /></Field>
+            <Field label={`${config.orgShortName} owner id`}><input value={form.tluOwnerId} maxLength={64} onChange={(e) => setForm({ ...form, tluOwnerId: e.target.value })} /></Field>
             <button type="submit">Register</button>
           </form>
         </Section>
@@ -75,7 +76,7 @@ export function PartnersPage() {
               <tr key={p.id}>
                 <td><Link to={`/staff/partners/${p.id}`}>{p.organization.name}</Link></td>
                 <td>{p.organization.registryCode}</td>
-                <td>{p.source === 'SELF_REGISTRATION' ? 'Self-registered' : 'TLÜ staff'}</td>
+                <td>{p.source === 'SELF_REGISTRATION' ? 'Self-registered' : `${config.orgShortName} staff`}</td>
                 <td><StatusBadge status={p.status} /></td>
               </tr>
             ))}

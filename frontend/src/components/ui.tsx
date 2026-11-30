@@ -35,4 +35,5 @@ export function Section({ title, children, actions }: { title: string; children:
   )
 }
 
-export const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString('et-EE') : '')
+/** Dates and times are shown in Tallinn time, whatever the browser's zone. */
+export const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString('et-EE', { timeZone: 'Europe/Tallinn' }) : '')

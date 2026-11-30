@@ -1,8 +1,10 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 import type { components, paths } from './schema'
+import type { components as accountComponents, paths as accountPaths } from './account-schema'
 import { config } from '../config'
 
 export type Schemas = components['schemas']
+export type AccountSchemas = accountComponents['schemas']
 
 let tokenProvider: () => string | undefined = () => undefined
 
@@ -19,12 +21,34 @@ const auth: Middleware = {
   },
 }
 
-/** Typed client generated from api/openapi.yaml (API first). */
+/** Typed client for the partner service, generated from api/partner-service.yaml (API first). */
 export const api = createClient<paths>({
   baseUrl: config.apiBaseUrl || window.location.origin,
   fetch: (request) => globalThis.fetch(request),
 })
 api.use(auth)
+
+/** Typed client for the account service (api/account-service.yaml); nginx routes /api/v1/accounts and /provisioning to it. */
+export const accountApi = createClient<accountPaths>({
+  baseUrl: config.apiBaseUrl || window.location.origin,
+  fetch: (request) => globalThis.fetch(request),
+})
+accountApi.use(auth)
+
+/** Downloads a protected file with the bearer token and hands it to the browser. */
+export async function downloadFile(path: string, fileName: string) {
+  const token = tokenProvider()
+  const response = await globalThis.fetch(new URL(path, config.apiBaseUrl || window.location.origin), {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!response.ok) throw new ApiError(response.status)
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 export class ApiError extends Error {
   constructor(

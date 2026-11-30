@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, describeError, unwrap, type Schemas } from '../api/client'
+import { accountApi, api, describeError, unwrap, type AccountSchemas, type Schemas } from '../api/client'
 import { useSession } from '../auth/AuthContext'
 import { formatDate, ErrorBox, Field, Section, StatusBadge } from '../components/ui'
 import { AccessRequestTable } from './AccessRequestTable'
@@ -37,12 +37,14 @@ export function AccessRequestsPage() {
 
 export function ProvisioningPage() {
   const session = useSession()
-  const [page, setPage] = useState<Schemas['ProvisioningJobPage']>()
+  const [jobs, setJobs] = useState<AccountSchemas['ProvisioningJobPage']>()
+  const [accounts, setAccounts] = useState<AccountSchemas['AccountPage']>()
   const [error, setError] = useState<string>()
 
   const load = useCallback(async () => {
     try {
-      setPage(unwrap(await api.GET('/api/v1/provisioning/jobs', { params: { query: { size: 100 } } })))
+      setJobs(unwrap(await accountApi.GET('/api/v1/provisioning/jobs', { params: { query: { size: 100 } } })))
+      setAccounts(unwrap(await accountApi.GET('/api/v1/accounts', { params: { query: { size: 100 } } })))
     } catch (e) {
       setError(describeError(e))
     }
@@ -54,7 +56,7 @@ export function ProvisioningPage() {
 
   async function retry(jobId: string) {
     try {
-      unwrap(await api.POST('/api/v1/provisioning/jobs/{jobId}/retry', { params: { path: { jobId } } }))
+      unwrap(await accountApi.POST('/api/v1/provisioning/jobs/{jobId}/retry', { params: { path: { jobId } } }))
       await load()
     } catch (e) {
       setError(describeError(e))
@@ -62,27 +64,49 @@ export function ProvisioningPage() {
   }
 
   return (
-    <Section title="Directory provisioning" actions={<button className="secondary" onClick={() => void load()}>Refresh</button>}>
-      <p className="muted">Desired changes to AD / Entra ID, processed asynchronously. Until a directory is connected, the logging adapter confirms them.</p>
-      <ErrorBox message={error} />
-      <table>
-        <thead><tr><th>Requested</th><th>Action</th><th>Person</th><th>Enabled</th><th>Activation</th><th>Roles</th><th>Status</th><th /></tr></thead>
-        <tbody>
-          {page?.items.map((j) => (
-            <tr key={j.jobId}>
-              <td>{formatDate(j.requestedAt)}</td>
-              <td>{j.action.replaceAll('_', ' ')}</td>
-              <td><code>{j.personId.slice(0, 8)}</code></td>
-              <td>{j.desiredAccountEnabled ? 'yes' : 'no'}</td>
-              <td>{formatDate(j.activationAt)}</td>
-              <td>{j.roles?.join(', ')}</td>
-              <td><StatusBadge status={j.status} />{j.lastError && <><br /><small className="muted">{j.lastError}</small></>}</td>
-              <td>{(j.status === 'FAILED' || j.status === 'DEAD_LETTER') && session.hasRole('ACCESS_APPROVER') && <button onClick={() => retry(j.jobId)}>Retry</button>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Section>
+    <>
+      <Section title="Accounts" actions={<button className="secondary" onClick={() => void load()}>Refresh</button>}>
+        <p className="muted">Kept by the account service. Accounts are enabled at 05:00 on the first day and disabled at 23:59 on the last day of a relationship.</p>
+        <ErrorBox message={error} />
+        <table>
+          <thead><tr><th>Account</th><th>Name</th><th>Source</th><th>Status</th><th>Since</th><th>Roles</th><th>Next activation</th></tr></thead>
+          <tbody>
+            {accounts?.items.map((a) => (
+              <tr key={`${a.source}-${a.sourcePersonId}`}>
+                <td>{a.accountName}</td>
+                <td>{a.displayName}</td>
+                <td>{a.source.replaceAll('_', ' ')}</td>
+                <td><StatusBadge status={a.status} /></td>
+                <td>{a.statusSince}</td>
+                <td>{a.roles.join(', ')}</td>
+                <td>{formatDate(a.nextActivation)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+
+      <Section title="Directory provisioning">
+        <p className="muted">Changes to AD / Entra ID, processed asynchronously. Until a directory is connected, the logging adapter confirms them.</p>
+        <table>
+          <thead><tr><th>Requested</th><th>Action</th><th>Account</th><th>Enabled</th><th>Activation</th><th>Roles</th><th>Status</th><th /></tr></thead>
+          <tbody>
+            {jobs?.items.map((j) => (
+              <tr key={j.jobId}>
+                <td>{formatDate(j.requestedAt)}</td>
+                <td>{j.action.replaceAll('_', ' ')}</td>
+                <td>{j.accountName}</td>
+                <td>{j.desiredAccountEnabled ? 'yes' : 'no'}</td>
+                <td>{formatDate(j.activationAt)}</td>
+                <td>{j.roles?.join(', ')}</td>
+                <td><StatusBadge status={j.status} />{j.lastError && <><br /><small className="muted">{j.lastError}</small></>}</td>
+                <td>{(j.status === 'FAILED' || j.status === 'DEAD_LETTER') && session.hasRole('ACCESS_APPROVER') && <button onClick={() => retry(j.jobId)}>Retry</button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+    </>
   )
 }
 

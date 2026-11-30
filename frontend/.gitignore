@@ -2,3 +2,4 @@ node_modules/
 dist/
 src/api/schema.d.ts
 *.tsbuildinfo
+src/api/account-schema.d.ts

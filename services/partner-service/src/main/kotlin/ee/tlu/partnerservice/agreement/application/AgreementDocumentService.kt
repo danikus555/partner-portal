@@ -1,0 +1,101 @@
+package ee.tlu.partnerservice.agreement.application
+
+import ee.tlu.partnerservice.agreement.domain.AgreementDocument
+import ee.tlu.partnerservice.agreement.domain.AgreementStatus
+import ee.tlu.partnerservice.shared.application.AuditTrail
+import ee.tlu.platform.kernel.Actor
+import ee.tlu.platform.kernel.IdGenerator
+import ee.tlu.platform.kernel.NotFoundException
+import ee.tlu.platform.kernel.rule
+import org.slf4j.LoggerFactory
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.LocalDate
+import java.util.UUID
+
+interface AgreementDocumentRepository {
+    fun save(document: AgreementDocument, content: ByteArray?): AgreementDocument
+    fun findById(id: UUID): AgreementDocument?
+    fun findByAgreement(agreementId: UUID): List<AgreementDocument>
+    fun content(id: UUID): ByteArray?
+    fun countByAgreement(agreementId: UUID): Int
+    /** Deletes the documents of agreements that ended (expired or terminated) before [cutoff]. */
+    fun deleteForAgreementsEndedBefore(cutoff: LocalDate): Int
+}
+
+/**
+ * Hand-over of documents to the document management system (WebDesktop). Its API is not known yet,
+ * so the only adapter today is a disabled one; the connection settings are in portal.webdesktop.*.
+ */
+fun interface DocumentArchive {
+    /** Returns true when the archive accepted the document. */
+    fun send(document: AgreementDocument, content: ByteArray): Boolean
+}
+
+data class DocumentSettings(val maxBytes: Long = 10L * 1024 * 1024, val maxPerAgreement: Int = 20)
+
+class DocumentContent(val document: AgreementDocument, val bytes: ByteArray)
+
+@Transactional
+class AgreementDocumentService(
+    private val documents: AgreementDocumentRepository,
+    private val agreements: AgreementService,
+    private val archive: DocumentArchive,
+    private val audit: AuditTrail,
+    private val clock: Clock,
+    private val ids: IdGenerator,
+    private val settings: DocumentSettings,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    fun upload(agreementId: UUID, fileName: String?, content: ByteArray, description: String?, actor: Actor): AgreementDocument {
+        val agreement = agreements.get(agreementId)
+        rule(agreement.status != AgreementStatus.EXPIRED && agreement.status != AgreementStatus.TERMINATED, "AGREEMENT_CLOSED") {
+            "Documents cannot be added to an ended agreement"
+        }
+        rule(documents.countByAgreement(agreementId) < settings.maxPerAgreement, "TOO_MANY_DOCUMENTS") {
+            "At most ${settings.maxPerAgreement} documents per agreement"
+        }
+        val document = AgreementDocument.create(
+            ids.newId(), agreementId, fileName, content, description, settings.maxBytes, actor.id, clock.instant(),
+        )
+        val saved = documents.save(document, content)
+        audit.record(actor, "DOCUMENT_UPLOADED", AGGREGATE, saved.id, mapOf("agreementId" to "$agreementId", "sha256" to saved.sha256))
+        log.info("Document {} stored for agreement {} ({} bytes)", saved.id, agreementId, saved.sizeBytes)
+        return saved
+    }
+
+    @Transactional(readOnly = true)
+    fun list(agreementId: UUID): List<AgreementDocument> {
+        agreements.get(agreementId)
+        return documents.findByAgreement(agreementId)
+    }
+
+    fun download(id: UUID, actor: Actor): DocumentContent {
+        val document = documents.findById(id) ?: throw NotFoundException("Document")
+        val bytes = documents.content(id) ?: throw NotFoundException("Document")
+        audit.record(actor, "DOCUMENT_DOWNLOADED", AGGREGATE, id)
+        return DocumentContent(document, bytes)
+    }
+
+    /** For the later WebDesktop hand-over; not triggered automatically yet. */
+    fun sendToArchive(id: UUID, actor: Actor): AgreementDocument {
+        val document = documents.findById(id) ?: throw NotFoundException("Document")
+        val bytes = documents.content(id) ?: throw NotFoundException("Document")
+        if (!archive.send(document, bytes)) return document
+        document.markArchived()
+        audit.record(actor, "DOCUMENT_ARCHIVED", AGGREGATE, id)
+        return documents.save(document, null)
+    }
+
+    /** Retention (portal.retention.documents). */
+    fun deleteForAgreementsEndedBefore(cutoff: LocalDate): Int {
+        val deleted = documents.deleteForAgreementsEndedBefore(cutoff)
+        if (deleted > 0) log.info("Deleted {} agreement documents past retention", deleted)
+        return deleted
+    }
+
+    companion object {
+        const val AGGREGATE = "AgreementDocument"
+    }
+}

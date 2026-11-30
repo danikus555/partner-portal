@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { config } from '../config'
 import { Link } from 'react-router-dom'
 import { api, describeError, unwrap, type Schemas } from '../api/client'
 import { ErrorBox, Field, Section } from '../components/ui'
@@ -24,7 +25,7 @@ export function RegisterPage() {
     if (company.name.trim().length < 2) return 'Company name is required.'
     if (!contact.firstName.trim() || !contact.lastName.trim()) return 'Contact person name is required.'
     if (!isValidEmail(contact.email)) return 'Contact e-mail is not valid.'
-    if (tluContactEmail && !isValidEmail(tluContactEmail)) return 'TLÜ contact e-mail is not valid.'
+    if (tluContactEmail && !isValidEmail(tluContactEmail)) return `${config.orgShortName} contact e-mail is not valid.`
     for (const w of workers) {
       if (!w.firstName || !w.lastName || !isValidEmail(w.email) || !w.validFrom || !w.validUntil) return 'Fill in all fields for each worker.'
       if (w.validUntil < w.validFrom) return 'A worker end date is before the start date.'
@@ -71,8 +72,8 @@ export function RegisterPage() {
 
   return (
     <form onSubmit={submit} noValidate>
-      <Section title="Register your company as a TLÜ partner">
-        <p className="muted">TLÜ reviews every registration. We only ask for the data needed to manage your access to TLÜ systems.</p>
+      <Section title={`Register your company as a ${config.orgShortName} partner`}>
+        <p className="muted">{config.orgShortName} reviews every registration. We only ask for the data needed to manage your access to {config.orgShortName} systems.</p>
         <div className="grid">
           <Field label="Registry code" hint="Estonian business registry code, 8 digits">
             <input value={company.registryCode} inputMode="numeric" maxLength={8} required
@@ -89,14 +90,14 @@ export function RegisterPage() {
           <Field label="Work e-mail"><input type="email" value={contact.email} maxLength={254} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></Field>
           <Field label="Phone (optional)"><input value={contact.phone} maxLength={30} onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></Field>
         </div>
-        <Field label="Your contact at TLÜ (optional)" hint="E-mail of the TLÜ employee you work with">
+        <Field label={`Your contact at ${config.orgShortName} (optional)`} hint={`E-mail of the ${config.orgShortName} employee you work with`}>
           <input type="email" value={tluContactEmail} maxLength={254} onChange={(e) => setTluContactEmail(e.target.value)} />
         </Field>
       </Section>
 
-      <Section title="People who will work at TLÜ (optional)"
+      <Section title={`People who will work at ${config.orgShortName} (optional)`}
         actions={<button type="button" className="secondary" onClick={() => setWorkers([...workers, emptyWorker()])} disabled={workers.length >= 50}>Add person</button>}>
-        {workers.length === 0 && <p className="muted">You can also leave this to TLÜ.</p>}
+        {workers.length === 0 && <p className="muted">You can also leave this to {config.orgShortName}.</p>}
         {workers.map((w, i) => (
           <fieldset key={i} className="worker">
             <legend>Person {i + 1}</legend>
@@ -117,7 +118,7 @@ export function RegisterPage() {
         <label className="checkbox">
           <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
           <span>
-            I have read the privacy notice. TLÜ processes the names and work contact details above only to manage partner
+            I have read the privacy notice. {config.orgShortName} processes the names and work contact details above only to manage partner
             access, and deletes or anonymises them after the retention period.
           </span>
         </label>
