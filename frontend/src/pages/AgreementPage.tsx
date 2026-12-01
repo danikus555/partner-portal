@@ -131,6 +131,9 @@ export function AgreementPage() {
 
       <Section title="People and access">
         <AccessRequestTable requests={requests} onChanged={load} onError={setError} />
+        {isManager && agreement.status === 'PENDING_APPROVAL' && (
+          <p className="muted">People (with their personal code) can be added here once the agreement is approved.</p>
+        )}
         {isManager && agreement.status === 'APPROVED' && (
           <>
             <h3>Add a person who does the work</h3>

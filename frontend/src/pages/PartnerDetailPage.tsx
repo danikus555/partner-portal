@@ -87,6 +87,7 @@ export function PartnerDetailPage() {
       </Section>
 
       <Section title="Contact persons">
+        <p className="muted">Contact persons are for communication only and get no account. People who need an account are added, with their personal code, on an approved agreement.</p>
         <table>
           <thead><tr><th>Name</th><th>E-mail</th><th>Phone</th></tr></thead>
           <tbody>{partner.contactPersons.map((c) => (<tr key={c.id}><td>{c.firstName} {c.lastName}</td><td>{c.email}</td><td>{c.phone}</td></tr>))}</tbody>
@@ -127,6 +128,9 @@ export function PartnerDetailPage() {
             {agreements.length === 0 && <tr><td colSpan={4} className="muted">No agreements yet.</td></tr>}
           </tbody>
         </table>
+        {isManager && partner.status === 'PENDING_APPROVAL' && (
+          <p className="muted">Agreements can be added once the partner is approved.</p>
+        )}
         {isManager && partner.status === 'ACTIVE' && (
           <form className="inline-form" onSubmit={addAgreement}>
             <Field label="Agreement number"><input value={agreement.agreementNumber} placeholder="WD-2026-145" onChange={(e) => setAgreement({ ...agreement, agreementNumber: e.target.value })} /></Field>
