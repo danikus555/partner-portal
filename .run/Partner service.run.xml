@@ -3,6 +3,7 @@
     <ExternalSystemSettings>
       <option name="env">
         <map>
+          <entry key="API_DOCS_ENABLED" value="true" />
           <entry key="DB_URL" value="jdbc:postgresql://localhost:5432/partner" />
           <entry key="DB_USER" value="partner_app" />
           <entry key="DB_PASSWORD" value="change-me-app" />

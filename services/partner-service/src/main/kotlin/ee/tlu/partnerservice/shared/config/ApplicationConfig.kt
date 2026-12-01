@@ -29,6 +29,7 @@ import ee.tlu.partnerservice.partner.application.PartnerService
 import ee.tlu.partnerservice.shared.application.AuditTrail
 import ee.tlu.partnerservice.shared.application.DomainEventPublisher
 import ee.tlu.platform.kernel.IdGenerator
+import ee.tlu.platform.web.ApiDocsConfig
 import ee.tlu.platform.web.PlatformWebConfig
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.ApplicationEventPublisher
@@ -50,7 +51,7 @@ import java.time.Clock
  * wired here so that the inner layers stay independent of Spring.
  */
 @Configuration
-@Import(PlatformWebConfig::class)
+@Import(PlatformWebConfig::class, ApiDocsConfig::class)
 class ApplicationConfig(private val props: PortalProperties) {
     @Bean fun clock(): Clock = Clock.system(props.timeZone)
 

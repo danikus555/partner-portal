@@ -3,6 +3,7 @@
 #   cp .env.example .env && docker compose up --build
 #   Portal: http://localhost:3000   Partner API: http://localhost:8080   Account API: http://localhost:8082
 #   Keycloak: http://localhost:8081
+#   Swagger UI: http://localhost:8080/swagger-ui.html and http://localhost:8082/swagger-ui.html
 name: tlu-partner-portal
 
 services:
@@ -68,6 +69,7 @@ services:
       WEBDESKTOP_USERNAME: ${WEBDESKTOP_USERNAME:-}
       WEBDESKTOP_PASSWORD: ${WEBDESKTOP_PASSWORD:-}
       CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5173
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
     ports:
       - "8080:8080"
 
@@ -91,6 +93,7 @@ services:
       ACCOUNT_NAME_TEMPLATE: ${ACCOUNT_NAME_TEMPLATE:?set ACCOUNT_NAME_TEMPLATE in .env}
       ACCOUNT_RETENTION: ${ACCOUNT_RETENTION:-P90D}
       DIRECTORY_TARGET: LOGGING
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
       VIROSOFT_ENABLED: "false"
       VIROSOFT_BASE_URL: ${VIROSOFT_BASE_URL:-}
       VIROSOFT_USERNAME: ${VIROSOFT_USERNAME:-}

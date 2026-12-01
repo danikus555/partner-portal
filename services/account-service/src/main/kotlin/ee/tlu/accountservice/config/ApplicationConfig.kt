@@ -14,6 +14,7 @@ import ee.tlu.accountservice.application.WorkerSettings
 import ee.tlu.accountservice.domain.AccountNameTemplate
 import ee.tlu.accountservice.domain.SourceSystem
 import ee.tlu.platform.kernel.IdGenerator
+import ee.tlu.platform.web.ApiDocsConfig
 import ee.tlu.platform.web.PlatformWebConfig
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
@@ -23,7 +24,7 @@ import java.time.Clock
 
 /** Composition root: plain application classes wired with their adapters. */
 @Configuration
-@Import(PlatformWebConfig::class)
+@Import(PlatformWebConfig::class, ApiDocsConfig::class)
 class ApplicationConfig(private val props: AccountProperties) {
     @Bean fun clock(): Clock = Clock.system(props.lifecycle.zone)
 
