@@ -117,3 +117,22 @@ portal:
     rate-limit-per-minute: 10
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+
+# Swagger UI at /swagger-ui.html over this service's contract. Development and test only.
+api-docs:
+  enabled: ${API_DOCS_ENABLED:false}
+  authorization-url: ${API_DOCS_AUTHORIZATION_URL:${OIDC_ISSUER_URI:http://localhost:8081/realms/tlu}/protocol/openid-connect/auth}
+  token-url: ${API_DOCS_TOKEN_URL:${OIDC_ISSUER_URI:http://localhost:8081/realms/tlu}/protocol/openid-connect/token}
+  scopes: openid
+
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:false}
+    url: /openapi-ui.yaml
+    persist-authorization: false
+    oauth:
+      client-id: ${API_DOCS_CLIENT_ID:partner-portal-ui}
+      use-pkce-with-authorization-code-grant: true
+      scopes: openid

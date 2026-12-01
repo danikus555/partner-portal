@@ -180,6 +180,23 @@ the web adapters, or if the account service depends on the partner service.
    shows which controllers must change.
 3. `cd frontend && npm run generate:api` regenerates the TypeScript types; `tsc` shows UI changes.
 
+### Swagger UI (try the APIs in a browser)
+
+With `API_DOCS_ENABLED=true` (the default in `.env.example`, Docker Compose and the IntelliJ run
+configurations) each service shows its contract with "Try it out":
+
+* Account service: http://localhost:8082/swagger-ui.html
+* Partner service: http://localhost:8080/swagger-ui.html
+
+Click **Authorize**, tick `openid` under `login` and press Authorize: you sign in through Keycloak
+(for example `instmanager` / `instmanager-dev-password`) and every call then carries your token, so
+the same role rules apply as in the portal. Account writes (`PUT .../relationships`) need the
+`account-writer` role, which only the partner service has (client credentials).
+
+The login URLs come from `OIDC_ISSUER_URI`; for Entra ID set `API_DOCS_AUTHORIZATION_URL`,
+`API_DOCS_TOKEN_URL` and `API_DOCS_CLIENT_ID`, and register `<service>/swagger-ui/oauth2-redirect.html`
+as a redirect URI. Keep `API_DOCS_ENABLED=false` (the application default) in production.
+
 ## Configuration
 
 Settings live in each service's `application.yml` (`portal.*` in the partner service, `account.*` in
@@ -273,6 +290,8 @@ Directory writes go behind the account service's `DirectoryGateway` port; add an
   endpoint answers the same way whether or not the company exists. Ids are random UUIDs.
 * **Abuse protection**: per-IP rate limit on public endpoints; request body limits at nginx.
 * **Headers**: CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`.
+* **Swagger UI**: off unless `API_DOCS_ENABLED=true`; it only serves the contract and the UI (with its
+  own, looser CSP), every API call still needs a valid token.
 * **Least privilege**: each service has its own non-superuser database role and schema; containers
   run as non-root; the database is not published from Compose.
 * **Integrity**: optimistic locking on aggregates; the `audit_event` table rejects updates and deletes.
