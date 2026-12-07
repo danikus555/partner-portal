@@ -123,7 +123,7 @@ paths:
     post:
       tags: [Provisioning]
       operationId: retryProvisioningJob
-      summary: Controlled retry of a failed or dead-lettered job (access approver)
+      summary: Controlled retry of a failed or dead-lettered job (partner manager)
       parameters: [ { $ref: '#/components/parameters/JobId' } ]
       responses:
         '202':

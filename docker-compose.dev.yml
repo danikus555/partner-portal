@@ -1,7 +1,35 @@
-# Infrastructure only, for running the services from IntelliJ IDEA (or ./gradlew bootRun) on your machine:
+# Development helpers, for running the services from IntelliJ IDEA (or ./gradlew bootRun) on your machine:
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres keycloak
 # Publishes PostgreSQL on localhost:5432 so the services can reach it.
+#
+# The UI with live reload, without installing Node.js (Node 22 runs in the container):
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up ui-dev
+#   -> http://localhost:5173 ; edit files in ./frontend and the page reloads.
 services:
   postgres:
     ports:
       - "5432:5432"
+
+  ui-dev:
+    image: node:22.12-alpine
+    working_dir: /workspace/frontend
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --strictPort"]
+    environment:
+      # the services run on the host (IntelliJ or gradlew bootRun)
+      PARTNER_API_URL: http://host.docker.internal:8080
+      ACCOUNT_API_URL: http://host.docker.internal:8082
+      VITE_USE_POLLING: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./frontend:/workspace/frontend
+      - ./api:/workspace/api:ro
+      - ./branding:/workspace/branding:ro
+      # dependencies stay inside the container, so nothing is installed on your machine
+      - ui-node-modules:/workspace/frontend/node_modules
+    ports:
+      - "5173:5173"
+    profiles: ["ui"]
+
+volumes:
+  ui-node-modules:

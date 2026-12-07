@@ -21,7 +21,7 @@ export function RegisterPage() {
   const [busy, setBusy] = useState(false)
 
   function validate(): string | undefined {
-    if (!isValidRegistryCode(company.registryCode)) return 'Registry code must be 8 digits with a valid check digit.'
+    if (!isValidRegistryCode(company.registryCode)) return 'Registry code must be a number of up to 10 digits.'
     if (company.name.trim().length < 2) return 'Company name is required.'
     if (!contact.firstName.trim() || !contact.lastName.trim()) return 'Contact person name is required.'
     if (!isValidEmail(contact.email)) return 'Contact e-mail is not valid.'
@@ -75,8 +75,8 @@ export function RegisterPage() {
       <Section title={`Register your company as a ${config.orgShortName} partner`}>
         <p className="muted">{config.orgShortName} reviews every registration. We only ask for the data needed to manage your access to {config.orgShortName} systems.</p>
         <div className="grid">
-          <Field label="Registry code" hint="Estonian business registry code, 8 digits">
-            <input value={company.registryCode} inputMode="numeric" maxLength={8} required
+          <Field label="Registry code" hint="Registrikood, digits only (up to 10)">
+            <input value={company.registryCode} inputMode="numeric" maxLength={10} required
               onChange={(e) => setCompany({ ...company, registryCode: e.target.value.trim() })} />
           </Field>
           <Field label="Company name">

@@ -100,7 +100,7 @@ export function ProvisioningPage() {
                 <td>{formatDate(j.activationAt)}</td>
                 <td>{j.roles?.join(', ')}</td>
                 <td><StatusBadge status={j.status} />{j.lastError && <><br /><small className="muted">{j.lastError}</small></>}</td>
-                <td>{(j.status === 'FAILED' || j.status === 'DEAD_LETTER') && session.hasRole('ACCESS_APPROVER') && <button onClick={() => retry(j.jobId)}>Retry</button>}</td>
+                <td>{(j.status === 'FAILED' || j.status === 'DEAD_LETTER') && session.hasRole('PARTNER_MANAGER') && <button onClick={() => retry(j.jobId)}>Retry</button>}</td>
               </tr>
             ))}
           </tbody>

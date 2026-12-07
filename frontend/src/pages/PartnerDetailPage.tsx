@@ -67,12 +67,11 @@ export function PartnerDetailPage() {
 
   if (!partner) return <ErrorBox message={error ?? undefined} />
   const isManager = session.hasRole('PARTNER_MANAGER')
-  const isApprover = session.hasRole('ACCESS_APPROVER')
 
   return (
     <>
       <Section title={partner.organization.name}
-        actions={partner.status === 'PENDING_APPROVAL' && isApprover && (<>
+        actions={partner.status === 'PENDING_APPROVAL' && isManager && (<>
           <button onClick={approve}>Approve</button>
           <button className="secondary" onClick={reject}>Reject</button>
         </>)}>
@@ -129,7 +128,7 @@ export function PartnerDetailPage() {
           </tbody>
         </table>
         {isManager && partner.status === 'PENDING_APPROVAL' && (
-          <p className="muted">Agreements can be added once the partner is approved.</p>
+          <p className="muted">Approve the partner above, then add agreements here.</p>
         )}
         {isManager && partner.status === 'ACTIVE' && (
           <form className="inline-form" onSubmit={addAgreement}>

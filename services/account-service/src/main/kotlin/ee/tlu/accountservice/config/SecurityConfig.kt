@@ -15,13 +15,13 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 
 /**
  * Service-to-service API: bearer tokens only. Sources write with the ACCOUNT_WRITER role
- * (client credentials), staff read through the portal, approvers may retry failed jobs.
+ * (client credentials), staff read through the portal, the partner manager may retry failed jobs.
  */
 @Configuration
 class SecurityConfig(private val props: AccountProperties) {
     @Bean
     fun securityFilterChain(http: HttpSecurity, problems: ProblemWriter): SecurityFilterChain {
-        val staff = arrayOf(Role.PARTNER_MANAGER.name, Role.ACCESS_APPROVER.name, Role.AUDITOR.name)
+        val staff = arrayOf(Role.PARTNER_MANAGER.name, Role.AUDITOR.name)
         http
             .csrf { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
@@ -33,7 +33,7 @@ class SecurityConfig(private val props: AccountProperties) {
             .authorizeHttpRequests { a ->
                 a.requestMatchers("/actuator/health/**", "/actuator/info", "/openapi.yaml", "/error").permitAll()
                 a.requestMatchers(HttpMethod.PUT, "/api/v1/accounts/*/*/relationships").hasRole(Role.ACCOUNT_WRITER.name)
-                a.requestMatchers(HttpMethod.POST, "/api/v1/provisioning/jobs/*/retry").hasRole(Role.ACCESS_APPROVER.name)
+                a.requestMatchers(HttpMethod.POST, "/api/v1/provisioning/jobs/*/retry").hasRole(Role.PARTNER_MANAGER.name)
                 a.requestMatchers(HttpMethod.GET, "/api/v1/accounts/**", "/api/v1/provisioning/**").hasAnyRole(*staff)
                 a.anyRequest().denyAll()
             }

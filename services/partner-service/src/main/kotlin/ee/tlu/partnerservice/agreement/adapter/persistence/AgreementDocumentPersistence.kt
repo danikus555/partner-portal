@@ -3,6 +3,7 @@ package ee.tlu.partnerservice.agreement.adapter.persistence
 import ee.tlu.partnerservice.agreement.application.AgreementDocumentRepository
 import ee.tlu.partnerservice.agreement.domain.AgreementDocument
 import ee.tlu.partnerservice.agreement.domain.ArchiveStatus
+import ee.tlu.partnerservice.agreement.domain.DocumentDetails
 import ee.tlu.partnerservice.agreement.domain.DocumentType
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
@@ -34,6 +35,8 @@ class AgreementDocumentEntity(
     var uploadedBy: String,
     var uploadedAt: Instant,
     @Enumerated(EnumType.STRING) var archiveStatus: ArchiveStatus,
+    var webDesktopName: String? = null,
+    var webDesktopUrl: String? = null,
 )
 
 interface AgreementDocumentJpaRepository : JpaRepository<AgreementDocumentEntity, UUID> {
@@ -63,6 +66,9 @@ class AgreementDocumentPersistenceAdapter(
             )
         }
         entity.archiveStatus = document.archiveStatus
+        entity.description = document.details.description
+        entity.webDesktopName = document.details.webDesktopName
+        entity.webDesktopUrl = document.details.webDesktopUrl
         val saved = jpa.saveAndFlush(entity)
         if (content != null) {
             jdbc.sql("update agreement_document set content = :content where id = :id")
@@ -85,6 +91,7 @@ class AgreementDocumentPersistenceAdapter(
     override fun deleteForAgreementsEndedBefore(cutoff: LocalDate) = jpa.deleteForAgreementsEndedBefore(cutoff)
 
     private fun AgreementDocumentEntity.toDomain() = AgreementDocument.restore(
-        id, agreementId, fileName, documentType, sizeBytes, sha256, description, uploadedBy, uploadedAt, archiveStatus,
+        id, agreementId, fileName, documentType, sizeBytes, sha256, DocumentDetails(description, webDesktopName, webDesktopUrl),
+        uploadedBy, uploadedAt, archiveStatus,
     )
 }

@@ -3,6 +3,8 @@ package ee.tlu.partnerservice.access.adapter.persistence
 import ee.tlu.partnerservice.access.application.AccessRequestRepository
 import ee.tlu.partnerservice.access.domain.AccessRequest
 import ee.tlu.partnerservice.access.domain.AccessRequestStatus
+import ee.tlu.partnerservice.access.domain.AdditionalAccess
+import ee.tlu.partnerservice.access.domain.ExternalSystem
 import ee.tlu.partnerservice.access.domain.AffiliationType
 import ee.tlu.partnerservice.access.domain.IdentityMatchStatus
 import ee.tlu.partnerservice.access.domain.RequestedPerson
@@ -63,6 +65,9 @@ class AccessRequestEntity(
     var decidedAt: Instant?,
     var decisionReason: String?,
     @Version var version: Long? = null,
+    @Convert(converter = StringSetConverter::class) var extraSystems: Set<String> = emptySet(),
+    var extraSystemsOther: String? = null,
+    var extraAccessComment: String? = null,
 )
 
 interface AccessRequestJpaRepository : JpaRepository<AccessRequestEntity, UUID> {
@@ -143,6 +148,9 @@ class AccessRequestPersistenceAdapter(private val jpa: AccessRequestJpaRepositor
             decidedBy = request.decidedBy
             decidedAt = request.decidedAt
             decisionReason = request.decisionReason
+            extraSystems = request.additionalAccess.systems.map { it.name }.toSet()
+            extraSystemsOther = request.additionalAccess.otherSystems
+            extraAccessComment = request.additionalAccess.comment
         }
         return jpa.saveAndFlush(entity).toDomain()
     }
@@ -167,5 +175,6 @@ class AccessRequestPersistenceAdapter(private val jpa: AccessRequestJpaRepositor
         decidedAt = decidedAt,
         decisionReason = decisionReason,
         version = version ?: 0,
+        additionalAccess = AdditionalAccess(extraSystems.map { ExternalSystem.valueOf(it) }.toSet(), extraSystemsOther, extraAccessComment),
     )
 }

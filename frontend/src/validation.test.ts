@@ -1,10 +1,10 @@
 import { isValidEmail, isValidNationalId, isValidRegistryCode } from './validation'
 
 describe('registry code validation (same rule as the backend)', () => {
-  it.each(['12345678', '10137319', '10765436', '14000009'])('accepts %s', (code) => {
+  it.each(['12345678', '12345670', '1234567', '1234567890'])('accepts %s', (code) => {
     expect(isValidRegistryCode(code)).toBe(true)
   })
-  it.each(['12345670', '1234567', 'abcdefgh', ''])('rejects %s', (code) => {
+  it.each(['12345678901', 'abcdefgh', '12 34', ''])('rejects %s', (code) => {
     expect(isValidRegistryCode(code)).toBe(false)
   })
 })

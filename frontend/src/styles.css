@@ -1,20 +1,37 @@
 :root {
+  /* Light palette. Every text colour has at least 4.5:1 contrast on --bg and --surface (WCAG 2.1 AA). */
   --bg: #f5f5f3;
   --surface: #ffffff;
   --text: #1d1d1f;
-  --muted: #5f6368;
-  --border: #d9d9d6;
+  --muted: #595d62;
+  --border: #8a8d91;
   --accent: #1f3a5f;
   --accent-text: #ffffff;
   --danger: #a4262c;
-  --ok: #1e7b46;
-  --warn: #8a5a00;
+  --ok: #1a6e3f;
+  --warn: #7a4f00;
+  --focus: #1a5fb4;
+  color-scheme: light;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
 }
+/* Dark palette: chosen in the header, or automatic when the operating system is set to dark. */
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #161718; --surface: #202124; --text: #ececec; --muted: #a0a4a8; --border: #3a3b3e; --accent: #8fb3e6; --accent-text: #0b1a2c; }
+  :root:not([data-theme='light']) {
+    --bg: #121314; --surface: #1d1e20; --text: #f1f1f1; --muted: #b5b9be; --border: #7d8187;
+    --accent: #9cc0f0; --accent-text: #0b1a2c; --danger: #ff9b94; --ok: #7fd9a2; --warn: #f2c063; --focus: #ffd166;
+    color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --bg: #121314; --surface: #1d1e20; --text: #f1f1f1; --muted: #b5b9be; --border: #7d8187;
+  --accent: #9cc0f0; --accent-text: #0b1a2c; --danger: #ff9b94; --ok: #7fd9a2; --warn: #f2c063; --focus: #ffd166;
+  color-scheme: dark;
+}
+/* Users who ask the system for more contrast get plain black and white text. */
+@media (prefers-contrast: more) {
+  :root { --muted: var(--text); --border: var(--text); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }
@@ -60,3 +77,18 @@ th { color: var(--muted); font-weight: 600; }
 fieldset.worker { border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; }
 .resolve { display: flex; flex-direction: column; align-items: flex-start; }
 @media (max-width: 640px) { .topbar { padding: 12px 16px; } table { display: block; overflow-x: auto; } }
+textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); width: 100%; min-width: 260px; }
+input[aria-invalid='true'] { border-color: var(--danger); border-width: 2px; }
+/* Visible keyboard focus everywhere (WCAG 2.4.7). */
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+a:focus-visible, button:focus-visible { border-radius: 4px; }
+.skip-link { position: absolute; left: -999px; top: 8px; background: var(--surface); color: var(--accent); padding: 8px 12px; z-index: 10; }
+.skip-link:focus { left: 8px; }
+main:focus { outline: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.theme-switch { display: inline-flex; gap: 6px; align-items: center; font-size: 0.9rem; color: var(--muted); }
+.full-width { flex-basis: 100%; }
+fieldset.extra-access { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px 12px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; }
+fieldset.extra-access legend { color: var(--muted); padding: 0 4px; }
+.checkbox.inline { margin: 0; align-items: center; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

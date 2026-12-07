@@ -1,6 +1,7 @@
 package ee.tlu.partnerservice.agreement.application
 
 import ee.tlu.partnerservice.agreement.domain.AgreementDocument
+import ee.tlu.partnerservice.agreement.domain.DocumentDetails
 import ee.tlu.partnerservice.agreement.domain.AgreementStatus
 import ee.tlu.partnerservice.shared.application.AuditTrail
 import ee.tlu.platform.kernel.Actor
@@ -48,7 +49,9 @@ class AgreementDocumentService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun upload(agreementId: UUID, fileName: String?, content: ByteArray, description: String?, actor: Actor): AgreementDocument {
+    fun upload(
+        agreementId: UUID, fileName: String?, content: ByteArray, details: DocumentDetails, actor: Actor,
+    ): AgreementDocument {
         val agreement = agreements.get(agreementId)
         rule(agreement.status != AgreementStatus.EXPIRED && agreement.status != AgreementStatus.TERMINATED, "AGREEMENT_CLOSED") {
             "Documents cannot be added to an ended agreement"
@@ -57,7 +60,7 @@ class AgreementDocumentService(
             "At most ${settings.maxPerAgreement} documents per agreement"
         }
         val document = AgreementDocument.create(
-            ids.newId(), agreementId, fileName, content, description, settings.maxBytes, actor.id, clock.instant(),
+            ids.newId(), agreementId, fileName, content, details, settings.maxBytes, actor.id, clock.instant(),
         )
         val saved = documents.save(document, content)
         audit.record(actor, "DOCUMENT_UPLOADED", AGGREGATE, saved.id, mapOf("agreementId" to "$agreementId", "sha256" to saved.sha256))
@@ -69,6 +72,18 @@ class AgreementDocumentService(
     fun list(agreementId: UUID): List<AgreementDocument> {
         agreements.get(agreementId)
         return documents.findByAgreement(agreementId)
+    }
+
+    /** Fills in or corrects the description and the WebDesktop name and link. */
+    fun describe(id: UUID, details: DocumentDetails, actor: Actor): AgreementDocument {
+        val document = documents.findById(id) ?: throw NotFoundException("Document")
+        document.describe(details)
+        val saved = documents.save(document, null)
+        audit.record(
+            actor, "DOCUMENT_DETAILS_CHANGED", AGGREGATE, id,
+            mapOf("webDesktopName" to (details.webDesktopName ?: ""), "webDesktopLinked" to "${details.webDesktopUrl != null}"),
+        )
+        return saved
     }
 
     fun download(id: UUID, actor: Actor): DocumentContent {

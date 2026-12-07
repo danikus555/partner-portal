@@ -35,18 +35,21 @@ Local staff accounts (realm `tlu`, development only):
 
 | User | Password | Keycloak role → portal role |
 |---|---|---|
-| `manager` | `manager-dev-password` | `partner-manager` → PARTNER_MANAGER: partners, agreements, documents, access requests |
-| `instmanager` | `instmanager-dev-password` | `institute-manager` → ACCESS_APPROVER: approves partners, agreements, access |
-| `secretary` | `secretary-dev-password` | `institute-secretary` → ACCESS_APPROVER: same as the institute manager |
+| `manager` | `manager-dev-password` | `partner-manager` → PARTNER_MANAGER: registers partners, agreements, documents and people, and confirms all of them |
 | `auditor` | `auditor-dev-password` | `auditor` → AUDITOR: reads everything incl. the audit trail |
+
+Three kinds of users only: the **public** (self-registration at `/register`, no sign-in), the
+**manager** and the **auditor**.
 
 The partner service itself signs in to Keycloak as client `partner-service` (client credentials,
 role `account-writer`) to call the account service.
 
-A typical walk-through: register a company at `/register` → sign in as `instmanager`, approve it →
-`manager` adds an agreement → `secretary` approves it → `manager` uploads the signed agreement under
-**Documents** and adds a person with their personal code → `instmanager` approves access → **Accounts**
-shows the account (e.g. `peeter.puu@tlu.ee`) and the provisioning job; **Audit** shows every decision.
+A typical walk-through, all as `manager`: approve a company registered at `/register` (or register it
+yourself) → add an agreement and approve it → upload the signed agreement under **Documents** (the
+WebDesktop name and link can be added later with *Edit details*) → add a person with their personal
+code, optionally ticking *Add additional roles, rights or access to other systems* (ÕIS, Moodle, other)
+→ approve the access → **Accounts** shows the account (e.g. `jaan.tamm@tlu.ee`) and the provisioning job;
+**Audit** shows every decision. The *Colours* menu in the header switches between light and dark.
 
 ### Running in IntelliJ IDEA
 
@@ -66,7 +69,8 @@ the JavaScript support of Ultimate, otherwise run `npm run dev` in the terminal)
 3. **Run** the shared run configurations from the toolbar (they are in `.run/` and appear automatically):
    * `Partner service`: `:partner-service:bootRun` on http://localhost:8080
    * `Account service`: `:account-service:bootRun` on http://localhost:8082
-   * `Portal UI (npm dev)`: Vite on http://localhost:5173 (run `npm ci` in `frontend/` once)
+   * `Portal UI (npm dev)`: Vite on http://localhost:5173 (run `npm ci` in `frontend/` once), or the
+     Docker variant below if you do not want Node.js on your machine
    * `Local stack`: all three at once
    * `All service tests`: `gradle build` with all tests (needs Docker for Testcontainers)
 
@@ -76,6 +80,16 @@ the JavaScript support of Ultimate, otherwise run `npm run dev` in the terminal)
 4. Open http://localhost:5173 and sign in with one of the users above. The Vite dev server sends
    `/api/v1/accounts` and `/api/v1/provisioning` to the account service and the rest of `/api` to the
    partner service, like nginx does in Docker.
+
+**The UI without installing Node.js.** Node 22 runs in a container, your `frontend/` folder is mounted
+into it and the page reloads when you save a file. The services keep running from IntelliJ:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up ui-dev    # http://localhost:5173
+```
+
+The first start installs the dependencies into a Docker volume (nothing is written to your
+`node_modules`). The full stack (`docker compose up --build`, port 3000) also needs no Node.js.
 
 Without IntelliJ, the same from a terminal:
 
@@ -127,13 +141,13 @@ cd ../frontend && npm ci && npm run dev                                         
 
 | Scenario | Where |
 |---|---|
-| P1.1 Partner registration (registry code format, unique id, audit) | `partner` module, `RegistryCode` (8 digits + check digit) |
+| P1.1 Partner registration (registry code format, unique id, audit) | `partner` module, `RegistryCode` (digits only, up to 10) |
 | P1.2 Duplicate company returns the existing partner | `PartnerService.register` → `200` with the existing partner |
-| P1.3 Agreement PENDING_APPROVAL, approval stores approver, time, version | `agreement` module, four-eyes: the creator cannot approve |
+| P1.3 Agreement PENDING_APPROVAL, approval stores approver, time, version | `agreement` module; the partner manager approves |
 | P1.4 Named person under an approved agreement, identity matched | `access` + `identity` modules; personal code + country required |
 | P1.5 Future start: blocked account, planned activation | account service: `PREPARE_ACCOUNT` with `activationAt` 05:00 Europe/Tallinn |
 | P1.6 Expiry only removes that relationship; renewal avoids suspension | partner service sends the new relationship set; account service recomputes roles |
-| P1.7 Ambiguous match → manual review, nothing auto-created | `IdentityMatcher` → `MANUAL_REVIEW`, resolved by an approver |
+| P1.7 Ambiguous match → manual review, nothing auto-created | `IdentityMatcher` → `MANUAL_REVIEW`, resolved by the manager |
 
 Also in: partner self-registration (pending until approved), contact persons, people proposed by
 the partner, agreement termination, agreement documents, retention, and an append-only audit trail.
@@ -143,11 +157,13 @@ the partner, agreement termination, agreement documents, retention, and an appen
 | Question | Decision |
 |---|---|
 | One service or two? | Two services in one Gradle project (`services/partner-service`, `services/account-service`, shared `services/platform`). |
-| Self-registration | Yes, from the UI; the partner stays PENDING_APPROVAL until an approver accepts it. Later via Entra ID from allowed addresses. |
+| Self-registration | Yes, from the UI; the partner stays PENDING_APPROVAL until the manager accepts it. Later via Entra ID from allowed addresses. |
+| Registry code | Digits only, up to 10 (registrikood as shown on the registry); no check digit validation. |
 | National identifier | Required, with the issuing country. Estonian personal codes are checked digit by digit. Stored AES-256-GCM encrypted (for the later Virosoft lecturer registration), an HMAC for matching, and a masked form (`EE *******6526`) for display. The API never returns it in clear. |
-| Who approves | Institute manager or institute secretary (both map to ACCESS_APPROVER). |
+| Who approves | The partner manager does all confirmations (partners, agreements, people, access). Roles: public, manager, auditor. |
+| Extra access | When adding a person the manager can ask for additional roles, rights or access in other systems (ÕIS, Moodle, other + free text). Stored with the access request; not sent to the account service yet. |
 | Activation time | 05:00 on the start date; closing 23:59 on the end date. |
-| Documents | In PostgreSQL (`bytea`) with metadata and SHA-256; WebDesktop hand-over later (settings ready, adapter disabled). |
+| Documents | File first; description, WebDesktop name and link optional and editable later (`PATCH /documents/{id}`). In PostgreSQL (`bytea`) with metadata and SHA-256; WebDesktop hand-over later (settings ready, adapter disabled). |
 | Retention | 6 months, in properties, for personal data and for documents. |
 | Virosoft / ÕIS | No APIs yet. The account service will pull from them (GET/POST); base URL, user and password are properties, the adapters are disabled stubs. |
 | Paths | `/api/v1/partners`, `/agreements`, `/agreements/{id}/documents`, `/documents/{id}/content`, `/access-requests`, `/persons`; account service: `/api/v1/accounts/{source}/{sourcePersonId}/relationships`, `/api/v1/accounts`, `/api/v1/provisioning/jobs`. |
@@ -189,7 +205,7 @@ configurations) each service shows its contract with "Try it out":
 * Partner service: http://localhost:8080/swagger-ui.html
 
 Click **Authorize**, tick `openid` under `login` and press Authorize: you sign in through Keycloak
-(for example `instmanager` / `instmanager-dev-password`) and every call then carries your token, so
+(for example `manager` / `manager-dev-password`) and every call then carries your token, so
 the same role rules apply as in the portal. Account writes (`PUT .../relationships`) need the
 `account-writer` role, which only the partner service has (client credentials).
 
@@ -248,13 +264,17 @@ The organisation name and logo are configuration, not code: `ORG_NAME` (`Tallinn
 `ORG_SHORT_NAME` (`TLÜ`, used in sentences) and `ORG_LOGO` (`/branding/logo.svg`). Put the logo file in
 [`branding/`](branding/README.md); Compose mounts that folder into the UI container.
 
+Accessibility (WCAG 2.1 AA): light and dark colour themes (*Colours* in the header, or automatic from
+the operating system) with at least 4.5:1 text contrast, more contrast when the system asks for it
+(`prefers-contrast: more`), visible keyboard focus, a skip link, labelled form fields and reduced
+motion when requested.
+
 ### Switching to Microsoft Entra ID
 
 No code change is needed, only configuration:
 
 1. Register an app for each API (App ID URIs e.g. `api://partner-portal-api`, `api://account-service-api`).
-   Give the partner API **app roles** `partner-manager`, `institute-manager`, `institute-secretary`,
-   `auditor`, and the account API an application role `account-writer` granted to the partner
+   Give the partner API **app roles** `partner-manager` and `auditor`, and the account API an application role `account-writer` granted to the partner
    service's app registration (client credentials). Register a SPA for the UI with redirect URI
    `https://<portal>/auth/callback`.
 2. Services:
@@ -278,11 +298,12 @@ Directory writes go behind the account service's `DirectoryGateway` port; add an
 * **Authentication**: OIDC bearer tokens only (issuer, signature, expiry and audience validated);
   stateless, no session cookies, so no CSRF surface. The UI uses the code flow with PKCE.
   Service-to-service calls use client credentials with their own audience and role.
-* **Authorisation**: deny by default; every endpoint has an explicit role rule; four-eyes in the
-  domain (the creator of an agreement or the requester of access cannot approve it). Only the
-  `account-writer` role may change accounts.
+* **Authorisation**: deny by default; every endpoint has an explicit role rule; only the partner
+  manager changes or confirms anything, every decision is in the audit trail with who and when. Only
+  the `account-writer` role may change accounts.
 * **Input validation**: bean validation generated from the OpenAPI schemas plus domain invariants
-  (registry code and personal code check digits, date ranges, LECTURER only on TEACHING agreements).
+  (registry code format, personal code check digit, date ranges, LECTURER only on TEACHING agreements,
+  WebDesktop links must be http(s)).
 * **File uploads**: type detected from the content (PDF, DOCX, PNG, JPEG), the name must match,
   file names reduced to a safe base name, size limit, SHA-256 stored, downloads as attachments with
   `nosniff`.

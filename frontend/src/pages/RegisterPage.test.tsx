@@ -13,9 +13,9 @@ describe('RegisterPage', () => {
   it('blocks submission with an invalid registry code and sends nothing', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     render(<MemoryRouter><RegisterPage /></MemoryRouter>)
-    await fill('Registry code', '12345670')
+    await fill('Registry code', '12A456')
     await userEvent.click(screen.getByRole('button', { name: 'Submit registration' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('check digit')
+    expect(screen.getByRole('alert')).toHaveTextContent('up to 10 digits')
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 

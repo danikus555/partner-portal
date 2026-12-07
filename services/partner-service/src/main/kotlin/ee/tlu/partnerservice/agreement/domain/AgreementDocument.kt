@@ -31,6 +31,34 @@ enum class DocumentType(val contentType: String, val extensions: Set<String>) {
     }
 }
 
+/**
+ * What is known about a document besides the file: a description and where it lives in WebDesktop.
+ * All optional, so the file can be stored first and the rest added later (by hand or by the integration).
+ */
+data class DocumentDetails(val description: String? = null, val webDesktopName: String? = null, val webDesktopUrl: String? = null) {
+    companion object {
+        val NONE = DocumentDetails()
+
+        fun of(description: String?, webDesktopName: String?, webDesktopUrl: String?): DocumentDetails {
+            val text = description.clean()
+            if (text != null && text.length > 500) throw InvalidInputException("description", "At most 500 characters")
+            val name = webDesktopName.clean()
+            if (name != null && name.length > 200) throw InvalidInputException("webDesktopName", "At most 200 characters")
+            val url = webDesktopUrl.clean()
+            if (url != null && !isWebLink(url)) throw InvalidInputException("webDesktopUrl", "Enter a full http(s) link of at most 500 characters")
+            return DocumentDetails(text, name, url)
+        }
+
+        private fun String?.clean() = this?.trim()?.ifEmpty { null }
+
+        private fun isWebLink(url: String): Boolean {
+            if (url.length > 500 || url.any { it.isWhitespace() || it.isISOControl() }) return false
+            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+            return uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrBlank()
+        }
+    }
+}
+
 /** Metadata of a stored agreement document. The content is kept separately and loaded only on download. */
 class AgreementDocument private constructor(
     val id: UUID,
@@ -39,12 +67,20 @@ class AgreementDocument private constructor(
     val type: DocumentType,
     val sizeBytes: Long,
     val sha256: String,
-    val description: String?,
+    details: DocumentDetails,
     val uploadedBy: String,
     val uploadedAt: Instant,
     archiveStatus: ArchiveStatus,
 ) {
     var archiveStatus = archiveStatus; private set
+    var details = details; private set
+
+    val description get() = details.description
+
+    /** Description and WebDesktop reference can be filled in or corrected at any time. */
+    fun describe(newDetails: DocumentDetails) {
+        details = newDetails
+    }
 
     fun markArchived() {
         archiveStatus = ArchiveStatus.SENT_TO_WEBDESKTOP
@@ -56,7 +92,7 @@ class AgreementDocument private constructor(
         private val UNSAFE = Regex("[^\\p{L}\\p{N} ._()-]")
 
         fun create(
-            id: UUID, agreementId: UUID, originalName: String?, content: ByteArray, description: String?,
+            id: UUID, agreementId: UUID, originalName: String?, content: ByteArray, details: DocumentDetails,
             maxBytes: Long, uploadedBy: String, now: Instant,
         ): AgreementDocument {
             if (content.isEmpty()) throw InvalidInputException("file", "The file is empty")
@@ -68,10 +104,8 @@ class AgreementDocument private constructor(
             if (extension !in type.extensions) {
                 throw InvalidInputException("file", "The file name does not match its content (${type.name})")
             }
-            val text = description?.trim()?.takeIf { it.isNotEmpty() }
-            if (text != null && text.length > 500) throw InvalidInputException("description", "At most 500 characters")
             val sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content))
-            return AgreementDocument(id, agreementId, name, type, content.size.toLong(), sha, text, uploadedBy, now, ArchiveStatus.LOCAL)
+            return AgreementDocument(id, agreementId, name, type, content.size.toLong(), sha, details, uploadedBy, now, ArchiveStatus.LOCAL)
         }
 
         /** Keeps the base name only, strips path parts and control or special characters. */
@@ -84,7 +118,7 @@ class AgreementDocument private constructor(
 
         fun restore(
             id: UUID, agreementId: UUID, fileName: String, type: DocumentType, sizeBytes: Long, sha256: String,
-            description: String?, uploadedBy: String, uploadedAt: Instant, archiveStatus: ArchiveStatus,
-        ) = AgreementDocument(id, agreementId, fileName, type, sizeBytes, sha256, description, uploadedBy, uploadedAt, archiveStatus)
+            details: DocumentDetails, uploadedBy: String, uploadedAt: Instant, archiveStatus: ArchiveStatus,
+        ) = AgreementDocument(id, agreementId, fileName, type, sizeBytes, sha256, details, uploadedBy, uploadedAt, archiveStatus)
     }
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { config } from './config'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { useSession } from './auth/AuthContext'
+import { ThemeSwitch } from './components/theme'
 import { AgreementPage } from './pages/AgreementPage'
 import { HomePage } from './pages/HomePage'
 import { PartnerDetailPage } from './pages/PartnerDetailPage'
@@ -37,16 +38,18 @@ function Header() {
   const session = useSession()
   return (
     <header className="topbar">
+      <a href="#main" className="skip-link">Skip to content</a>
       <Link to="/" className="brand">{config.logoUrl && <img src={config.logoUrl} alt="" className="logo" />}{config.orgShortName} partner portal</Link>
       {session.isAuthenticated && session.user && (
         <nav>
           <NavLink to="/staff/partners">Partners</NavLink>
           <NavLink to="/staff/access-requests">Access requests</NavLink>
           <NavLink to="/staff/provisioning">Accounts</NavLink>
-          {(session.hasRole('AUDITOR') || session.hasRole('ACCESS_APPROVER')) && <NavLink to="/staff/audit">Audit</NavLink>}
+          {(session.hasRole('AUDITOR') || session.hasRole('PARTNER_MANAGER')) && <NavLink to="/staff/audit">Audit</NavLink>}
         </nav>
       )}
       <div className="user">
+        <ThemeSwitch />
         {session.isAuthenticated ? (
           <>
             <span title={session.user?.roles.join(', ')}>{session.user?.displayName ?? session.user?.userId}</span>
@@ -64,7 +67,7 @@ export function App() {
   return (
     <BrowserRouter>
       <Header />
-      <main>
+      <main id="main" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/register" element={<RegisterPage />} />

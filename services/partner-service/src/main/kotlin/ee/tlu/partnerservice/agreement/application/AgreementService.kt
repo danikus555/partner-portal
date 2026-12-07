@@ -100,7 +100,7 @@ class AgreementService(
             throw BusinessRuleViolation("STALE_VERSION", "The agreement was changed by someone else; reload and try again")
         }
         val change = agreement.change(
-            command.validUntil, command.responsiblePersonId, command.documentReference, actor.has(Role.ACCESS_APPROVER),
+            command.validUntil, command.responsiblePersonId, command.documentReference,
         )
         val saved = agreements.save(agreement)
         audit.record(

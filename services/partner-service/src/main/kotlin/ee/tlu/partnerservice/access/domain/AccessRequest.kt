@@ -3,10 +3,8 @@ package ee.tlu.partnerservice.access.domain
 import ee.tlu.partnerservice.identity.domain.ProtectedNationalId
 import ee.tlu.platform.kernel.Actor
 import ee.tlu.platform.kernel.EmailAddress
-import ee.tlu.platform.kernel.ForbiddenActionException
 import ee.tlu.platform.kernel.InvalidInputException
 import ee.tlu.platform.kernel.PersonName
-import ee.tlu.platform.kernel.Role
 import ee.tlu.platform.kernel.ValidityPeriod
 import ee.tlu.platform.kernel.rule
 import java.time.Instant
@@ -56,7 +54,9 @@ class AccessRequest private constructor(
     decidedAt: Instant?,
     decisionReason: String?,
     val version: Long,
+    additionalAccess: AdditionalAccess,
 ) {
+    var additionalAccess = additionalAccess; private set
     var personId = personId; private set
     var requestedPerson = requestedPerson; private set
     var period = period; private set
@@ -74,21 +74,17 @@ class AccessRequest private constructor(
     /** P1.7: a person chosen by a human after an ambiguous match, or a newly created one. */
     fun resolveIdentity(chosenPersonId: UUID, actor: Actor) {
         rule(status == AccessRequestStatus.MANUAL_REVIEW, "NOT_IN_MANUAL_REVIEW") { "Identity is not under manual review" }
-        if (!actor.has(Role.ACCESS_APPROVER)) {
-            throw ForbiddenActionException("Only an access approver can resolve identities")
-        }
         personId = chosenPersonId
         identityMatch = IdentityMatchStatus.RESOLVED_MANUALLY
         candidatePersonIds = emptyList()
         status = AccessRequestStatus.PENDING_APPROVAL
     }
 
-    /** P1.5: four-eyes, the requester cannot approve their own request. */
+    /** P1.5: the partner manager confirms the access. */
     fun approve(actor: Actor, now: Instant, agreementStillApproved: Boolean) {
         rule(status == AccessRequestStatus.PENDING_APPROVAL, "ACCESS_NOT_PENDING") { "Only a pending request can be approved" }
         rule(personId != null, "IDENTITY_UNRESOLVED") { "Identity must be resolved first" }
         rule(agreementStillApproved, "AGREEMENT_NOT_APPROVED") { "The agreement is no longer approved" }
-        if (actor.id == requestedBy) throw ForbiddenActionException("The requester cannot approve their own access request")
         status = AccessRequestStatus.APPROVED
         decidedBy = actor.id
         decidedAt = now
@@ -137,6 +133,8 @@ class AccessRequest private constructor(
     /** GDPR retention: personal data in the request snapshot is removed. */
     fun anonymise() {
         requestedPerson = RequestedPerson(PersonName(ANONYMISED, ANONYMISED), null, null)
+        // free text may name the person, so it goes too; the chosen systems stay for statistics
+        additionalAccess = AdditionalAccess(additionalAccess.systems - ExternalSystem.OTHER)
     }
 
     override fun toString() = "AccessRequest(id=$id, agreementId=$agreementId, status=$status)"
@@ -156,6 +154,7 @@ class AccessRequest private constructor(
             period: ValidityPeriod,
             actor: Actor,
             now: Instant,
+            additionalAccess: AdditionalAccess = AdditionalAccess.NONE,
         ): AccessRequest {
             rule(terms.approved, "AGREEMENT_NOT_APPROVED") { "Persons can only be added to an approved agreement" }
             if (!period.isWithin(terms.period)) {
@@ -170,7 +169,7 @@ class AccessRequest private constructor(
                 id, terms.agreementId, terms.partnerId, personId, person,
                 affiliations + AffiliationType.PARTNER, entitlements, period,
                 if (ambiguous) AccessRequestStatus.MANUAL_REVIEW else AccessRequestStatus.PENDING_APPROVAL,
-                match, if (ambiguous) candidates else emptyList(), actor.id, now, null, null, null, 0,
+                match, if (ambiguous) candidates else emptyList(), actor.id, now, null, null, null, 0, additionalAccess,
             )
         }
 
@@ -179,9 +178,10 @@ class AccessRequest private constructor(
             affiliations: Set<AffiliationType>, entitlements: Set<String>, period: ValidityPeriod, status: AccessRequestStatus,
             identityMatch: IdentityMatchStatus, candidatePersonIds: List<UUID>, requestedBy: String, createdAt: Instant,
             decidedBy: String?, decidedAt: Instant?, decisionReason: String?, version: Long,
+            additionalAccess: AdditionalAccess = AdditionalAccess.NONE,
         ) = AccessRequest(
             id, agreementId, partnerId, personId, requestedPerson, affiliations, entitlements, period, status, identityMatch,
-            candidatePersonIds, requestedBy, createdAt, decidedBy, decidedAt, decisionReason, version,
+            candidatePersonIds, requestedBy, createdAt, decidedBy, decidedAt, decisionReason, version, additionalAccess,
         )
     }
 }

@@ -12,7 +12,7 @@ interface Props {
 
 export function AccessRequestTable({ requests, onChanged, onError, showAgreement }: Props) {
   const session = useSession()
-  const isApprover = session.hasRole('ACCESS_APPROVER')
+  const isManager = session.hasRole('PARTNER_MANAGER')
 
   async function run(action: () => Promise<unknown>) {
     try {
@@ -43,12 +43,20 @@ export function AccessRequestTable({ requests, onChanged, onError, showAgreement
           <tr key={r.id}>
             <td>{r.person.firstName} {r.person.lastName}<br /><small className="muted">{r.person.email}{r.person.nationalIdentifierMasked && <> · {r.person.nationalIdentifierMasked}</>}</small></td>
             {showAgreement && <td><Link to={`/staff/agreements/${r.agreementId}`}>open</Link></td>}
-            <td>{r.affiliations.join(', ')}{r.requestedEntitlements.length > 0 && <><br /><small className="muted">{r.requestedEntitlements.join(', ')}</small></>}</td>
+            <td>
+              {r.affiliations.join(', ')}
+              {r.requestedEntitlements.length > 0 && <><br /><small className="muted">{r.requestedEntitlements.join(', ')}</small></>}
+              {r.additionalAccess && (
+                <><br /><small>Also: {[...(r.additionalAccess.systems ?? []).filter((s) => s !== 'OTHER').map((s) => (s === 'OIS' ? 'ÕIS' : 'Moodle')),
+                  ...(r.additionalAccess.otherSystems ? [r.additionalAccess.otherSystems] : [])].join(', ')}
+                {r.additionalAccess.comment && <> · {r.additionalAccess.comment}</>}</small></>
+              )}
+            </td>
             <td>{r.validFrom} – {r.validUntil}</td>
             <td><StatusBadge status={r.status} /></td>
             <td>
               {r.identityMatch.replaceAll('_', ' ').toLowerCase()}
-              {r.status === 'MANUAL_REVIEW' && isApprover && (
+              {r.status === 'MANUAL_REVIEW' && isManager && (
                 <div className="resolve">
                   {r.candidatePersonIds?.map((c) => (
                     <button key={c} className="link" onClick={() => resolve(r.id, { existingPersonId: c })}>Same as {c.slice(0, 8)}</button>
@@ -58,8 +66,8 @@ export function AccessRequestTable({ requests, onChanged, onError, showAgreement
               )}
             </td>
             <td className="actions">
-              {r.status === 'PENDING_APPROVAL' && isApprover && <button onClick={() => approve(r.id)}>Approve</button>}
-              {['PENDING_APPROVAL', 'APPROVED', 'MANUAL_REVIEW'].includes(r.status) && isApprover && (
+              {r.status === 'PENDING_APPROVAL' && isManager && <button onClick={() => approve(r.id)}>Approve</button>}
+              {['PENDING_APPROVAL', 'APPROVED', 'MANUAL_REVIEW'].includes(r.status) && isManager && (
                 <button className="secondary" onClick={() => revoke(r.id)}>Revoke</button>
               )}
             </td>
