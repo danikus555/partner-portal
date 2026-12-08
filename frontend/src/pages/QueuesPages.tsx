@@ -4,6 +4,7 @@ import { useSession } from '../auth/AuthContext'
 import { formatDate, ErrorBox, Field, Section, StatusBadge } from '../components/ui'
 import { AccessRequestTable } from './AccessRequestTable'
 import { t } from '../i18n'
+import { InitialPasswordPanel } from '../components/credentials'
 
 export function AccessRequestsPage() {
   const [status, setStatus] = useState<Schemas['AccessRequestStatus'] | ''>('PENDING_APPROVAL')
@@ -42,6 +43,7 @@ export function ProvisioningPage() {
   const [accounts, setAccounts] = useState<AccountSchemas['AccountPage']>()
   const [waiting, setWaiting] = useState<Schemas['AccessRequest'][]>([])
   const [error, setError] = useState<string>()
+  const [issued, setIssued] = useState<AccountSchemas['InitialPassword']>()
 
   const load = useCallback(async () => {
     try {
@@ -59,6 +61,16 @@ export function ProvisioningPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  async function issuePassword(account: AccountSchemas['Account']) {
+    if (!window.confirm(t('Set a new one-time password for {account}? Any earlier password of this account stops working.', { account: account.accountName ?? '' }))) return
+    setError(undefined)
+    try {
+      setIssued(unwrap(await accountApi.POST('/api/v1/accounts/{accountId}/initial-password', { params: { path: { accountId: account.id } } })))
+    } catch (e) {
+      setError(describeError(e))
+    }
+  }
 
   async function retry(jobId: string) {
     try {
@@ -81,18 +93,22 @@ export function ProvisioningPage() {
       <Section title={t('Accounts')} actions={<button className="secondary" onClick={() => void load()}>{t('Refresh')}</button>}>
         <p className="muted">{t('Kept by the account service. Accounts are enabled at 05:00 on the first day and disabled at 23:59 on the last day of a relationship.')}</p>
         <ErrorBox message={error} />
+        {issued && <InitialPasswordPanel issued={issued} onClose={() => setIssued(undefined)} />}
         <table>
-          <thead><tr><th>{t('Account')}</th><th>{t('Name')}</th><th>{t('Source')}</th><th>{t('Status')}</th><th>{t('Since')}</th><th>{t('Roles')}</th><th>{t('Next activation')}</th></tr></thead>
+          <thead><tr><th>{t('Account')}</th><th>{t('Name')}</th><th>{t('Source')}</th><th>{t('Status')}</th><th>{t('Since')}</th><th>{t('Roles')}</th><th>{t('Next activation')}</th><th /></tr></thead>
           <tbody>
             {accounts?.items.map((a) => (
               <tr key={`${a.source}-${a.sourcePersonId}`}>
-                <td>{a.accountName}</td>
+                <td>{a.accountName}{a.serviceSystem && <><br /><small className="muted">{t('Service account: {system}', { system: `${a.serviceSystem}${a.serviceEnvironment ? ` (${a.serviceEnvironment})` : ''}` })}</small></>}</td>
                 <td>{a.displayName}</td>
                 <td>{t(a.source.replaceAll('_', ' '))}</td>
                 <td><StatusBadge status={a.status} /></td>
                 <td>{a.statusSince}</td>
                 <td>{a.roles.join(', ')}</td>
                 <td>{formatDate(a.nextActivation)}</td>
+                <td>{a.status === 'ACTIVE' && session.hasRole('PARTNER_MANAGER') && (
+                  <button type="button" className="secondary" onClick={() => void issuePassword(a)}>{t('One-time password')}</button>
+                )}</td>
               </tr>
             ))}
           </tbody>
@@ -109,7 +125,7 @@ export function ProvisioningPage() {
                 <td>{formatDate(j.requestedAt)}</td>
                 <td>{t(j.action.replaceAll('_', ' '))}</td>
                 <td>{j.accountName}</td>
-                <td>{j.desiredAccountEnabled ? 'yes' : 'no'}</td>
+                <td>{j.desiredAccountEnabled ? t('yes') : t('no')}</td>
                 <td>{formatDate(j.activationAt)}</td>
                 <td>{j.roles?.join(', ')}</td>
                 <td><StatusBadge status={j.status} />{j.lastError && <><br /><small className="muted">{j.lastError}</small></>}</td>

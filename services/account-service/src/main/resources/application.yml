@@ -90,6 +90,13 @@ account:
     poll-interval: PT10S
   directory:
     target: ${DIRECTORY_TARGET:LOGGING}
+    # where a person signs in to check a new account (shown with the one-time password)
+    login-check-url: ${ACCOUNT_LOGIN_CHECK_URL:}
+    keycloak:
+      base-url: ${DIRECTORY_KEYCLOAK_URL:}
+      realm: ${DIRECTORY_KEYCLOAK_REALM:partners}
+      client-id: ${DIRECTORY_KEYCLOAK_CLIENT_ID:}
+      client-secret: ${DIRECTORY_KEYCLOAK_CLIENT_SECRET:}
     ad:
       url: ${AD_URL:}
       base-dn: ${AD_BASE_DN:}

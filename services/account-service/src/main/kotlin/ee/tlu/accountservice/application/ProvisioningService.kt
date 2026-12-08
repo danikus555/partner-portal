@@ -31,6 +31,17 @@ data class DirectoryCommand(
 interface DirectoryGateway {
     val target: String
     fun apply(command: DirectoryCommand)
+
+    /** Whether [setInitialPassword] works with this directory. */
+    val setsPasswords: Boolean get() = false
+
+    /**
+     * Sets a one-time password that must be changed at the first sign-in
+     * (AD: pwdLastSet=0, Entra: forceChangePasswordNextSignIn, Keycloak: temporary).
+     * The password is never stored or logged by the caller or the adapter.
+     */
+    fun setInitialPassword(accountName: String, password: CharArray): Unit =
+        throw UnsupportedOperationException("The $target directory cannot set passwords")
 }
 
 data class WorkerSettings(val maxAttempts: Int = 8, val retryBaseDelay: Duration = Duration.ofMinutes(1), val batchSize: Int = 20)

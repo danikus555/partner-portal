@@ -227,7 +227,7 @@ class PartnerPortalApiIT : IntegrationTestBase() {
 
     @Test
     fun `a service account for a system is requested, synced and shown on the request`() {
-        val agreementId = approvedAgreement(registerPartner("12345633"), "WD-2026-430", "COOPERATION")
+        val agreementId = approvedAgreement(registerPartner("1234563399"), "WD-2026-430", "COOPERATION")
         val request = mvc.post("/api/v1/access-requests") {
             with(manager)
             contentType = MediaType.APPLICATION_JSON

@@ -62,6 +62,8 @@ services:
       KC_HEALTH_ENABLED: "true"
     volumes:
       - ./infra/keycloak/tlu-realm.json:/opt/keycloak/data/import/tlu-realm.json:ro
+      # development directory: accounts ordered in the portal are created here so their login can be tried
+      - ./infra/keycloak/partners-realm.json:/opt/keycloak/data/import/partners-realm.json:ro
     ports:
       - "8081:8080"
     restart: unless-stopped
@@ -149,7 +151,14 @@ services:
       DB_CONNECTION_TIMEOUT_MS: ${DB_CONNECTION_TIMEOUT_MS:-10000}
       DB_LEAK_DETECTION_THRESHOLD_MS: ${DB_LEAK_DETECTION_THRESHOLD_MS:-30000}
       ACCOUNT_RETENTION: ${ACCOUNT_RETENTION:-P90D}
-      DIRECTORY_TARGET: LOGGING
+      # KEYCLOAK: accounts are created in the local Keycloak realm "partners" and can sign in there
+      # (development and test). LOGGING only logs. AD DS / Entra adapters come later.
+      DIRECTORY_TARGET: ${DIRECTORY_TARGET:-KEYCLOAK}
+      DIRECTORY_KEYCLOAK_URL: ${DIRECTORY_KEYCLOAK_URL:-http://keycloak:8080}
+      DIRECTORY_KEYCLOAK_REALM: ${DIRECTORY_KEYCLOAK_REALM:-partners}
+      DIRECTORY_KEYCLOAK_CLIENT_ID: ${DIRECTORY_KEYCLOAK_CLIENT_ID:-account-service-directory}
+      DIRECTORY_KEYCLOAK_CLIENT_SECRET: ${DIRECTORY_KEYCLOAK_CLIENT_SECRET:-}
+      ACCOUNT_LOGIN_CHECK_URL: ${ACCOUNT_LOGIN_CHECK_URL:-http://localhost:8081/realms/partners/account}
       API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
       VIROSOFT_ENABLED: "false"
       VIROSOFT_BASE_URL: ${VIROSOFT_BASE_URL:-}
@@ -200,7 +209,6 @@ services:
       UI_SERVICE_SYSTEMS: ${UI_SERVICE_SYSTEMS:-}
       # account naming hints in the add-person form (the account service does the real naming)
       ACCOUNT_NAME_TEMPLATE: ${ACCOUNT_NAME_TEMPLATE:-}
-      PORTAL_ENVIRONMENT: ${PORTAL_ENVIRONMENT:-TEST}
       SERVICE_ACCOUNT_NAME_TEMPLATE_TEST: ${SERVICE_ACCOUNT_NAME_TEMPLATE_TEST:-}
       SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE: ${SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE:-}
     volumes:

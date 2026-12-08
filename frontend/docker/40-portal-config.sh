@@ -5,7 +5,6 @@ set -eu
 esc() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g"; }
 # "et, en" -> 'et','en'
 langs() { printf '%s' "$1" | tr -d ' ' | tr ',' '\n' | grep -E '^[a-z]{2}(-[A-Z]{2})?$' | sed "s/.*/'&'/" | tr '\n' ',' | sed 's/,$//'; }
-if [ "${PORTAL_ENVIRONMENT:-TEST}" = "LIVE" ]; then SERVICE_TEMPLATE="${SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE:-}"; else SERVICE_TEMPLATE="${SERVICE_ACCOUNT_NAME_TEMPLATE_TEST:-}"; fi
 cat > /usr/share/nginx/html/config.js <<CONFIG
 window.__PORTAL_CONFIG__ = {
   oidcAuthority: '$(esc "${OIDC_AUTHORITY}")',
@@ -20,6 +19,6 @@ window.__PORTAL_CONFIG__ = {
   defaultLanguage: '$(esc "${UI_DEFAULT_LANGUAGE:-en}")',
   serviceSystems: '$(esc "${UI_SERVICE_SYSTEMS:-}")',
   namedAccountTemplate: '$(esc "${ACCOUNT_NAME_TEMPLATE:-}")',
-  serviceAccountTemplate: '$(esc "${SERVICE_TEMPLATE}")'
+  serviceAccountTemplates: { TEST: '$(esc "${SERVICE_ACCOUNT_NAME_TEMPLATE_TEST:-}")', LIVE: '$(esc "${SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE:-}")' }
 }
 CONFIG

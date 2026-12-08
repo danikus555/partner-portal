@@ -47,7 +47,7 @@ export function AccessRequestTable({ requests, onChanged, onError, showAgreement
           <tr key={r.id}>
             <td>{r.person.firstName} {r.person.lastName}<br /><small className="muted">{r.person.email}{r.person.nationalIdentifierMasked && <> · {r.person.nationalIdentifierMasked}</>}</small>
               {r.serviceSystem && (
-                <><br /><small className="service-account">{t('Service account: {system}', { system: r.serviceSystem })}
+                <><br /><small className="service-account">{t('Service account: {system}', { system: `${r.serviceSystem}${r.serviceEnvironment ? ` (${r.serviceEnvironment})` : ''}` })}
                   {r.serviceAccount?.accountName && <> · <code>{r.serviceAccount.accountName}</code></>}</small></>
               )}
             </td>
@@ -58,6 +58,7 @@ export function AccessRequestTable({ requests, onChanged, onError, showAgreement
               {r.additionalAccess && (
                 <><br /><small>{t('Also:')} {[...(r.additionalAccess.systems ?? []).filter((s) => s !== 'OTHER').map((s) => SYSTEMS.find((x) => x.value === s)?.label ?? s),
                   ...(r.additionalAccess.otherSystems ? [r.additionalAccess.otherSystems] : [])].join(', ')}
+                {r.additionalAccess.environments?.length ? <> ({r.additionalAccess.environments.join(', ')})</> : null}
                 {r.additionalAccess.comment && <> · {r.additionalAccess.comment}</>}</small></>
               )}
             </td>

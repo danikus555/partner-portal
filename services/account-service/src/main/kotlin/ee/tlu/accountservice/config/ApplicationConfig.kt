@@ -1,5 +1,6 @@
 package ee.tlu.accountservice.config
 
+import ee.tlu.accountservice.adapter.directory.KeycloakDirectoryGateway
 import ee.tlu.accountservice.adapter.directory.LoggingDirectoryGateway
 import ee.tlu.accountservice.adapter.sources.DisabledSourcePoller
 import ee.tlu.accountservice.application.AccountClock
@@ -49,10 +50,20 @@ class ApplicationConfig(private val props: AccountProperties) {
     @ConditionalOnMissingBean
     fun directoryGateway(): DirectoryGateway = when (props.directory.target.uppercase()) {
         "LOGGING" -> LoggingDirectoryGateway()
+        "KEYCLOAK" -> props.directory.keycloak.let {
+            check(it.baseUrl.isNotBlank() && it.clientId.isNotBlank() && it.clientSecret.isNotBlank()) {
+                "account.directory.keycloak.base-url, client-id and client-secret are needed for DIRECTORY_TARGET=KEYCLOAK"
+            }
+            KeycloakDirectoryGateway(it.baseUrl.trimEnd('/'), it.realm, it.clientId, it.clientSecret)
+        }
         else -> throw IllegalStateException(
-            "account.directory.target=${props.directory.target} has no adapter yet. Use LOGGING until the AD DS / Entra adapter is built.",
+            "account.directory.target=${props.directory.target} has no adapter yet. Use LOGGING or KEYCLOAK until the AD DS / Entra adapter is built.",
         )
     }
+
+    @Bean
+    fun credentialService(accounts: AccountRepository, directory: DirectoryGateway) =
+        ee.tlu.accountservice.application.CredentialService(accounts, directory, props.directory.loginCheckUrl)
 
     @Bean
     fun sourcePollers(): List<SourcePoller> {

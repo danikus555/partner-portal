@@ -6,22 +6,81 @@ import { formatDate, ErrorBox, Field, Section, StatusBadge } from '../components
 import { AccessRequestTable } from './AccessRequestTable'
 import { isValidNationalId } from '../validation'
 import { DocumentsSection } from './DocumentsSection'
-import { presetFor, roleLabel, SYSTEMS, type ExternalSystem } from '../roles'
+import { ENVIRONMENTS, presetFor, roleLabel, SYSTEMS, type ExternalSystem, type FunctionalRole, type SystemEnvironment } from '../roles'
 import { t } from '../i18n'
 import { config, parseServiceSystems } from '../config'
 
 const SERVICE_SYSTEMS = parseServiceSystems(config.serviceSystems)
 const OTHER_SYSTEM = '__other'
 
-type Person = typeof BLANK & { role: boolean; extraAccess: boolean; systems: ExternalSystem[]; account: 'NAMED' | 'SERVICE' }
+export type Person = typeof BLANK & {
+  role: FunctionalRole | 'NONE'
+  systems: ExternalSystem[]
+  environments: SystemEnvironment[]
+  account: 'NAMED' | 'SERVICE'
+}
 const BLANK = {
   firstName: '', lastName: '', email: '', nationalIdCountry: 'EE', nationalId: '', entitlements: '', validFrom: '', validUntil: '',
   otherSystems: '', comment: '', serviceSystem: SERVICE_SYSTEMS[0]?.value ?? OTHER_SYSTEM, serviceSystemOther: '',
 }
 /** A new person starts with the role and systems that fit the agreement type. */
-const emptyPerson = (type: Schemas['AgreementType']): Person => {
+export const emptyPerson = (type: Schemas['AgreementType']): Person => {
   const preset = presetFor(type)
-  return { ...BLANK, role: !!preset.role, extraAccess: preset.extraAccess, systems: [...preset.systems], account: 'NAMED' }
+  return { ...BLANK, role: preset.role ?? 'NONE', systems: [...preset.systems], environments: [], account: 'NAMED' }
+}
+
+const serviceSystemOf = (p: Person) => (p.serviceSystem === OTHER_SYSTEM ? p.serviceSystemOther.trim().toLowerCase() : p.serviceSystem)
+
+/** The first problem with the role and access part of the form, as a key for t(); undefined when it is fine. */
+export function roleAccessProblem(type: Schemas['AgreementType'], p: Person): string | undefined {
+  const preset = presetFor(type)
+  if (p.role === 'NONE' || !preset.roles.includes(p.role)) return undefined
+  const service = p.role === 'DEVELOPER' && p.account === 'SERVICE'
+  if (service && !/^[a-z0-9-]{1,32}$/.test(serviceSystemOf(p))) return 'Give the system as 1-32 lowercase letters, digits or dashes, e.g. moodle.'
+  if (!service && p.systems.includes('OTHER') && !p.otherSystems.trim()) return 'Name the other system.'
+  if (p.role === 'DEVELOPER' && (service || p.systems.length > 0) && p.environments.length === 0) return 'Choose the TEST or LIVE environment, or both.'
+  return undefined
+}
+
+/**
+ * The access requests to send for the form. Usually one; a developer's service (machine-to-machine)
+ * account is one account per environment, so TEST and LIVE together make two requests.
+ */
+export function accessRequestBodies(agreementId: string, type: Schemas['AgreementType'], p: Person): Schemas['CreateAccessRequest'][] {
+  const preset = presetFor(type)
+  const role = p.role !== 'NONE' && preset.roles.includes(p.role) ? p.role : undefined
+  const base: Schemas['CreateAccessRequest'] = {
+    agreementId,
+    person: {
+      firstName: p.firstName.trim(), lastName: p.lastName.trim(), email: p.email.trim(),
+      nationalIdentifier: { country: p.nationalIdCountry, value: p.nationalId },
+    },
+    affiliations: role ? ['PARTNER', role] : ['PARTNER'],
+    requestedEntitlements: p.entitlements.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
+    validFrom: p.validFrom,
+    validUntil: p.validUntil,
+  }
+  if (!role) return [base]
+  const comment = p.comment.trim() || undefined
+  if (role === 'DEVELOPER' && p.account === 'SERVICE') {
+    return ENVIRONMENTS.filter((env) => p.environments.includes(env)).map((env) => ({
+      ...base,
+      serviceSystem: serviceSystemOf(p),
+      serviceEnvironment: env,
+      additionalAccess: comment ? { comment } : undefined,
+    }))
+  }
+  const systems = p.systems
+  const requested = systems.length > 0 || comment
+  return [{
+    ...base,
+    additionalAccess: requested ? {
+      systems,
+      otherSystems: systems.includes('OTHER') ? p.otherSystems.trim() : undefined,
+      comment,
+      environments: role === 'DEVELOPER' && systems.length > 0 ? ENVIRONMENTS.filter((env) => p.environments.includes(env)) : undefined,
+    } : undefined,
+  }]
 }
 
 /** The account name the account service would give, e.g. "{system}.test.partner@tlu.ee" -> "moodle.test.partner@tlu.ee". Only a hint. */
@@ -120,16 +179,18 @@ export function AgreementPage() {
     setPerson({
       ...person, firstName: p.firstName, lastName: p.lastName, email: p.email,
       validFrom: p.validFrom ?? person.validFrom, validUntil: p.validUntil ?? person.validUntil,
-      role: p.suggestedRole && preset?.role ? p.suggestedRole === preset.role.value : person.role,
+      role: p.suggestedRole && preset?.roles.includes(p.suggestedRole as FunctionalRole) ? (p.suggestedRole as FunctionalRole) : person.role,
     })
   }
   const people = knownPeople(partner)
   const suggestions = matchPeople(people, person).slice(0, 5)
 
   const nationalIdOk = isValidNationalId(person.nationalIdCountry, person.nationalId)
-  const serviceSystem = person.serviceSystem === OTHER_SYSTEM ? person.serviceSystemOther.trim().toLowerCase() : person.serviceSystem
+  const serviceSystem = serviceSystemOf(person)
   const namedExample = accountExample(config.namedAccountTemplate, { firstName: person.firstName || t('name'), lastName: person.lastName || t('surname') })
-  const serviceExample = accountExample(config.serviceAccountTemplate, { system: serviceSystem || t('system') })
+  const serviceExamples = ENVIRONMENTS.filter((env) => person.environments.includes(env))
+    .map((env) => accountExample(config.serviceAccountTemplates[env] ?? '', { system: serviceSystem || t('system') }))
+    .filter(Boolean)
 
   const addPerson = (e: FormEvent) => {
     e.preventDefault()
@@ -137,38 +198,23 @@ export function AgreementPage() {
       setError(person.nationalIdCountry === 'EE' ? t('An Estonian personal code has 11 digits.') : t('Enter the national identifier and its 2-letter country code.'))
       return
     }
-    if (person.account === 'SERVICE' && !/^[a-z0-9-]{1,32}$/.test(serviceSystem)) {
-      setError(t('Give the system as 1-32 lowercase letters, digits or dashes, e.g. moodle.'))
-      return
-    }
-    if (person.extraAccess && person.systems.includes('OTHER') && !person.otherSystems.trim()) {
-      setError(t('Name the other system.'))
+    const problem = roleAccessProblem(agreement!.agreementType, person)
+    if (problem) {
+      setError(t(problem))
       return
     }
     void act(async () => {
-      const created = unwrap(await api.POST('/api/v1/access-requests', {
-        body: {
-          agreementId,
-          person: {
-            firstName: person.firstName, lastName: person.lastName, email: person.email,
-            nationalIdentifier: { country: person.nationalIdCountry, value: person.nationalId },
-          },
-          affiliations: person.role && preset.role ? ['PARTNER', preset.role.value] : ['PARTNER'],
-          requestedEntitlements: person.entitlements.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
-          validFrom: person.validFrom,
-          validUntil: person.validUntil,
-          additionalAccess: person.extraAccess ? {
-            systems: person.systems,
-            otherSystems: person.systems.includes('OTHER') ? person.otherSystems.trim() : undefined,
-            comment: person.comment.trim() || undefined,
-          } : undefined,
-          serviceSystem: person.account === 'SERVICE' ? serviceSystem : undefined,
-        },
-      }))
+      const bodies = accessRequestBodies(agreementId!, agreement!.agreementType, person)
+      let review = false
+      for (const body of bodies) {
+        const created = unwrap(await api.POST('/api/v1/access-requests', { body }))
+        review = review || created.status === 'MANUAL_REVIEW'
+      }
       setPerson(emptyPerson(agreement!.agreementType))
-      setNotice(created.status === 'MANUAL_REVIEW'
+      setNotice(review
         ? t('The person partly matches existing records. Resolve the identity before approval.')
-        : t('Access request created; confirm it below when ready.'))
+        : bodies.length > 1 ? t('{count} access requests created (one per environment); confirm them below.', { count: bodies.length })
+          : t('Access request created; confirm it below when ready.'))
     })
   }
 
@@ -260,74 +306,99 @@ export function AgreementPage() {
                 <Field label={t('From')}><input type="date" value={person.validFrom} required min={agreement.validFrom} max={agreement.validUntil} onChange={(e) => setPerson({ ...person, validFrom: e.target.value })} /></Field>
                 <Field label={t('Until')}><input type="date" value={person.validUntil} required min={agreement.validFrom} max={agreement.validUntil} onChange={(e) => setPerson({ ...person, validUntil: e.target.value })} /></Field>
               </div>
-              <fieldset className="extra-access">
-                <legend>{t('Account')}</legend>
-                <div className="checkbox-row" role="radiogroup" aria-label={t('Account type')}>
-                  <label className="checkbox inline">
-                    <input type="radio" name="account" checked={person.account === 'NAMED'} onChange={() => setPerson({ ...person, account: 'NAMED' })} />
-                    <span>{t('Named account')}{namedExample && <small className="muted"> ({namedExample})</small>}</span>
-                  </label>
-                  <label className="checkbox inline">
-                    <input type="radio" name="account" checked={person.account === 'SERVICE'} onChange={() => setPerson({ ...person, account: 'SERVICE' })} />
-                    <span>{t('Service account for a system')}</span>
-                  </label>
-                </div>
-                {person.account === 'SERVICE' && (
-                  <div className="grid">
-                    <Field label={t('System')} hint={serviceExample ? t('Account name: {name}', { name: serviceExample }) : t('The person above is responsible for the account')}>
-                      <select value={person.serviceSystem} onChange={(e) => setPerson({ ...person, serviceSystem: e.target.value })}>
-                        {SERVICE_SYSTEMS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                        <option value={OTHER_SYSTEM}>{t('Other')}</option>
-                      </select>
-                    </Field>
-                    {person.serviceSystem === OTHER_SYSTEM && (
-                      <Field label={t('System name')} hint={t('Lowercase letters, digits or dashes, e.g. library')}>
-                        <input value={person.serviceSystemOther} maxLength={32} required pattern="[a-z0-9-]{1,32}"
-                          onChange={(e) => setPerson({ ...person, serviceSystemOther: e.target.value.trim().toLowerCase() })} />
-                      </Field>
-                    )}
+              {preset.roles.length === 0 ? (
+                <p className="muted">{t('A service agreement gives a named account ({example}) without a role or access to other systems.', { example: namedExample || t('name.surname') })}</p>
+              ) : (
+                <fieldset className="extra-access">
+                  <legend>{t('Role and access')}</legend>
+                  <div className="checkbox-row" role="radiogroup" aria-label={t('Role')}>
+                    {(['NONE', ...preset.roles] as const).map((r) => (
+                      <label key={r} className="checkbox inline">
+                        <input type="radio" name="role" checked={person.role === r} onChange={() => setPerson({ ...person, role: r })} />
+                        <span>{r === 'NONE' ? t('Partner only') : t(roleLabel(r))}</span>
+                      </label>
+                    ))}
                   </div>
-                )}
-              </fieldset>
-              <fieldset className="extra-access">
-                <legend>{t('Role and access')}</legend>
-                {preset.role && (
-                  <label className="checkbox">
-                    <input type="checkbox" checked={person.role} onChange={(e) => setPerson({ ...person, role: e.target.checked })} />
-                    <span>{t(preset.role.label)}</span>
-                  </label>
-                )}
-                <label className="checkbox">
-                  <input type="checkbox" checked={person.extraAccess} onChange={(e) => setPerson({ ...person, extraAccess: e.target.checked })} />
-                  <span>{t('Access to other systems')}</span>
-                </label>
-                {person.extraAccess && (
-                  <>
-                    <div className="checkbox-row" role="group" aria-label={t('Systems')}>
-                      {SYSTEMS.map((sys) => (
-                        <label key={sys.value} className="checkbox inline">
-                          <input type="checkbox" checked={person.systems.includes(sys.value)} onChange={(e) => setPerson({
-                            ...person,
-                            systems: e.target.checked ? [...person.systems, sys.value] : person.systems.filter((v) => v !== sys.value),
-                          })} />
-                          <span>{t(sys.label)}</span>
+                  {person.role === 'DEVELOPER' && (
+                    <>
+                      <div className="checkbox-row" role="radiogroup" aria-label={t('Account type')}>
+                        <label className="checkbox inline">
+                          <input type="radio" name="account" checked={person.account === 'NAMED'} onChange={() => setPerson({ ...person, account: 'NAMED' })} />
+                          <span>{t('Personal named account')}{namedExample && <small className="muted"> ({namedExample})</small>}</span>
                         </label>
-                      ))}
-                    </div>
-                    {person.systems.includes('OTHER') && (
-                      <Field label={t('Other system(s)')}>
-                        <input value={person.otherSystems} maxLength={200} required onChange={(e) => setPerson({ ...person, otherSystems: e.target.value })} />
-                      </Field>
-                    )}
+                        <label className="checkbox inline">
+                          <input type="radio" name="account" checked={person.account === 'SERVICE'} onChange={() => setPerson({ ...person, account: 'SERVICE' })} />
+                          <span>{t('Service account (machine-to-machine)')}</span>
+                        </label>
+                      </div>
+                      {person.account === 'SERVICE' && (
+                        <div className="grid">
+                          <Field label={t('System')} hint={t('The person above is responsible for the account')}>
+                            <select value={person.serviceSystem} onChange={(e) => setPerson({ ...person, serviceSystem: e.target.value })}>
+                              {SERVICE_SYSTEMS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                              <option value={OTHER_SYSTEM}>{t('Other')}</option>
+                            </select>
+                          </Field>
+                          {person.serviceSystem === OTHER_SYSTEM && (
+                            <Field label={t('System name')} hint={t('Lowercase letters, digits or dashes, e.g. library')}>
+                              <input value={person.serviceSystemOther} maxLength={32} required pattern="[a-z0-9-]{1,32}"
+                                onChange={(e) => setPerson({ ...person, serviceSystemOther: e.target.value.trim().toLowerCase() })} />
+                            </Field>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {person.role !== 'NONE' && !(person.role === 'DEVELOPER' && person.account === 'SERVICE') && (
+                    <>
+                      <span className="group-label">{t('Access to other systems')}</span>
+                      <div className="checkbox-row" role="group" aria-label={t('Systems')}>
+                        {SYSTEMS.map((sys) => (
+                          <label key={sys.value} className="checkbox inline">
+                            <input type="checkbox" checked={person.systems.includes(sys.value)} onChange={(e) => setPerson({
+                              ...person,
+                              systems: e.target.checked ? [...person.systems, sys.value] : person.systems.filter((v) => v !== sys.value),
+                            })} />
+                            <span>{t(sys.label)}</span>
+                          </label>
+                        ))}
+                      </div>
+                      {person.systems.includes('OTHER') && (
+                        <Field label={t('Other system(s)')}>
+                          <input value={person.otherSystems} maxLength={200} required onChange={(e) => setPerson({ ...person, otherSystems: e.target.value })} />
+                        </Field>
+                      )}
+                    </>
+                  )}
+                  {person.role === 'DEVELOPER' && (
+                    <>
+                      <span className="group-label">{t('Environment')}</span>
+                      <div className="checkbox-row" role="group" aria-label={t('Environment')}>
+                        {ENVIRONMENTS.map((env) => (
+                          <label key={env} className="checkbox inline">
+                            <input type="checkbox" checked={person.environments.includes(env)} onChange={(e) => setPerson({
+                              ...person,
+                              environments: e.target.checked ? [...person.environments, env] : person.environments.filter((v) => v !== env),
+                            })} />
+                            <span>{env === 'TEST' ? t('Test') : t('Live')}</span>
+                          </label>
+                        ))}
+                      </div>
+                      {person.account === 'SERVICE' && serviceExamples.length > 0 && (
+                        <small className="muted">{t('Accounts to be created: {names}', { names: serviceExamples.join(', ') })}</small>
+                      )}
+                    </>
+                  )}
+                  {person.role !== 'NONE' && (
                     <Field label={t('What is needed (optional)')} hint={t(preset.commentHint)}>
                       <textarea value={person.comment} maxLength={1000} rows={2} onChange={(e) => setPerson({ ...person, comment: e.target.value })} />
                     </Field>
-                  </>
-                )}
-                <Field label={t('Portal entitlements (optional)')} hint={t('Comma separated, e.g. APP-TEACHING-PORTAL')}>
-                  <input value={person.entitlements} onChange={(e) => setPerson({ ...person, entitlements: e.target.value })} />
-                </Field>
-              </fieldset>
+                  )}
+                </fieldset>
+              )}
+              <Field label={t('Portal entitlements (optional)')} hint={t('Comma separated, e.g. APP-TEACHING-PORTAL')}>
+                <input value={person.entitlements} onChange={(e) => setPerson({ ...person, entitlements: e.target.value })} />
+              </Field>
               <div className="form-actions"><button type="submit">{t('Request access')}</button></div>
             </form>
           </>

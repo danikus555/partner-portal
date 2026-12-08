@@ -12,5 +12,5 @@ window.__PORTAL_CONFIG__ = {
   defaultLanguage: 'et',
   serviceSystems: 'ois:ÕIS,moodle:Moodle,virosoft:Virosoft',
   namedAccountTemplate: '{firstName}.{lastName}@tlu.ee',
-  serviceAccountTemplate: '{system}.test.partner@tlu.ee',
+  serviceAccountTemplates: { TEST: '{system}.test.partner@tlu.ee', LIVE: '{system}.partner@tlu.ee' },
 }

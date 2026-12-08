@@ -38,8 +38,21 @@ data class AccountProperties(
 
     data class Provisioning(val maxAttempts: Int = 8, val retryBaseDelay: Duration = Duration.ofMinutes(1), val batchSize: Int = 20)
 
-    /** LOGGING until the AD DS / Entra adapters are built. */
-    data class Directory(val target: String = "LOGGING", val ad: Ad = Ad(), val entra: Entra = Entra()) {
+    /**
+     * LOGGING (logs only) or KEYCLOAK (a Keycloak realm, for development and test logins) until the
+     * AD DS / Entra adapters are built. loginCheckUrl is where a person checks a new account's login.
+     */
+    data class Directory(
+        val target: String = "LOGGING",
+        val ad: Ad = Ad(),
+        val entra: Entra = Entra(),
+        val keycloak: Keycloak = Keycloak(),
+        val loginCheckUrl: String = "",
+    ) {
+        data class Keycloak(val baseUrl: String = "", val realm: String = "partners", val clientId: String = "", val clientSecret: String = "") {
+            override fun toString() = "Keycloak(baseUrl=$baseUrl, realm=$realm, clientId=$clientId)"
+        }
+
         data class Ad(val url: String = "", val baseDn: String = "", val bindDn: String = "", val bindPassword: String = "") {
             override fun toString() = "Ad(url=$url, baseDn=$baseDn)"
         }

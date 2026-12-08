@@ -34,6 +34,7 @@ class SecurityConfig(private val props: AccountProperties) {
                 a.requestMatchers("/actuator/health/**", "/actuator/info", "/openapi.yaml", "/error").permitAll()
                 a.requestMatchers(HttpMethod.PUT, "/api/v1/accounts/*/*/relationships").hasRole(Role.ACCOUNT_WRITER.name)
                 a.requestMatchers(HttpMethod.POST, "/api/v1/provisioning/jobs/*/retry").hasRole(Role.PARTNER_MANAGER.name)
+                a.requestMatchers(HttpMethod.POST, "/api/v1/accounts/*/initial-password").hasRole(Role.PARTNER_MANAGER.name)
                 a.requestMatchers(HttpMethod.GET, "/api/v1/accounts/**", "/api/v1/provisioning/**").hasAnyRole(*staff)
                 a.anyRequest().denyAll()
             }
