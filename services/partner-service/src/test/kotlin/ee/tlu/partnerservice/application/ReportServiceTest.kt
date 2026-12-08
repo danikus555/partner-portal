@@ -71,7 +71,8 @@ class ReportServiceTest {
         assertEquals(3, m["allAccounts"])
         assertEquals(1, m["activeAgreements"])
         assertEquals(1, m["companies"])
-        assertEquals(listOf("accessByState", "agreementsByType", "peopleStarting"), report.charts.map { it.key })
+        assertEquals(listOf("accessByState", "peopleByRole", "agreementsByType", "peopleStarting"), report.charts.map { it.key })
+        assertEquals(listOf("Partner" to 3L, "Lecturer" to 1L), report.charts[1].slices.map { it.label to it.value })
         assertEquals(31, report.charts.last().slices.size, "one bar per day of December")
         assertTrue(world.audit.entries.any { it.action == "REPORT_GENERATED" && it.actor == "manager1" })
     }
@@ -83,7 +84,7 @@ class ReportServiceTest {
         assertEquals(DetailLevel.PSEUDONYMISED, report.detail)
         val text = report.rows.flatten().joinToString(" ")
         assertFalse("Skywalker" in text || "luke@cola.ee" in text || "1111" in text, text)
-        assertTrue("Coca-Cola OÜ" in text && "TLU-1" in text)
+        assertTrue("Coca-Cola OÜ" in text && "TLU-1" in text && "Partner, Lecturer" in text, text)
         assertFalse(report.columns.any { it.key == "name" || it.key == "nationalId" })
     }
 

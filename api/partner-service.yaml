@@ -631,22 +631,23 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
-  /api/v1/reports/{reportName}:
-    get:
+  /api/v1/reports/{reportName}/getReport:
+    post:
       tags: [Reports]
       operationId: getReport
       summary: Generate a report (JSON)
       description: |
-        Counts, charts and one table for a period. The partner manager gets people by user name only
-        (no names, e-mails or personal codes); the auditor also gets names, e-mails and masked personal
-        codes. Every generated report is recorded in the audit trail.
+        Counts, charts and one table for a period. The parameters are in the JSON body, not in the URL,
+        so they stay out of access logs and browser history. The partner manager gets people by user
+        name only (no names, e-mails or personal codes); the auditor also gets names, e-mails and masked
+        personal codes. Every generated report is recorded in the audit trail.
       parameters:
         - $ref: '#/components/parameters/ReportName'
-        - $ref: '#/components/parameters/ReportPeriod'
-        - $ref: '#/components/parameters/ReportDate'
-        - $ref: '#/components/parameters/ReportFrom'
-        - $ref: '#/components/parameters/ReportUntil'
-        - $ref: '#/components/parameters/ReportPartner'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportRequest' }
       responses:
         '200':
           description: The report
@@ -659,21 +660,17 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
 
   /api/v1/reports/{reportName}/export:
-    get:
+    post:
       tags: [Reports]
       operationId: exportReport
       summary: Download a report as CSV, PDF (table and charts) or JSON
       parameters:
         - $ref: '#/components/parameters/ReportName'
-        - name: format
-          in: query
-          required: true
-          schema: { $ref: '#/components/schemas/ReportFormat' }
-        - $ref: '#/components/parameters/ReportPeriod'
-        - $ref: '#/components/parameters/ReportDate'
-        - $ref: '#/components/parameters/ReportFrom'
-        - $ref: '#/components/parameters/ReportUntil'
-        - $ref: '#/components/parameters/ReportPartner'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportExportRequest' }
       responses:
         '200':
           description: The report file
@@ -731,29 +728,6 @@ components:
       required: true
       description: SUMMARY (all), ACCOUNTS, AGREEMENTS or COMPANIES; add partnerId for one company
       schema: { $ref: '#/components/schemas/ReportName' }
-    ReportPeriod:
-      name: period
-      in: query
-      description: Calendar WEEK, MONTH or YEAR around `date`, or CUSTOM with `from` and `until`
-      schema: { $ref: '#/components/schemas/ReportPeriod' }
-    ReportDate:
-      name: date
-      in: query
-      description: A day in the wanted week, month or year (default today)
-      schema: { type: string, format: date }
-    ReportFrom:
-      name: from
-      in: query
-      schema: { type: string, format: date }
-    ReportUntil:
-      name: until
-      in: query
-      schema: { type: string, format: date }
-    ReportPartner:
-      name: partnerId
-      in: query
-      description: Only this company
-      schema: { type: string, format: uuid }
     PartnerId:
       name: partnerId
       in: path
@@ -863,6 +837,29 @@ components:
       properties:
         key: { type: string }
         label: { type: string }
+    ReportRequest:
+      type: object
+      description: WEEK, MONTH or YEAR is the calendar period around `date` (default today); CUSTOM uses `from` and `until`.
+      properties:
+        period: { $ref: '#/components/schemas/ReportPeriod' }
+        date: { type: string, format: date }
+        from: { type: string, format: date }
+        until: { type: string, format: date }
+        partnerId:
+          type: string
+          format: uuid
+          description: Only this company
+    ReportExportRequest:
+      type: object
+      description: The same fields as ReportRequest, plus the file format.
+      required: [format]
+      properties:
+        format: { $ref: '#/components/schemas/ReportFormat' }
+        period: { $ref: '#/components/schemas/ReportPeriod' }
+        date: { type: string, format: date }
+        from: { type: string, format: date }
+        until: { type: string, format: date }
+        partnerId: { type: string, format: uuid }
     Report:
       type: object
       required: [id, reportName, title, period, from, until, detail, generatedAt, generatedBy, metrics, charts, columns, rows]

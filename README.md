@@ -209,11 +209,14 @@ the web adapters, or if the account service depends on the partner service.
 **Reports** in the menu (manager and auditor): summary, people and accounts, agreements or companies,
 for all companies or one, for a calendar week, month or year or any dates. The page shows key figures,
 pie and bar charts and the table; *CSV*, *PDF* (figures, charts and table) and *JSON* download the same
-report. The same API serves other systems:
+report, with the roles used (partner, lecturer, developer) and other systems (ÕIS, Moodle). The same
+API serves other systems; the parameters go in a JSON body, so they stay out of URLs and access logs:
 
 ```
-GET /api/v1/reports/{SUMMARY|ACCOUNTS|AGREEMENTS|COMPANIES}?period=WEEK|MONTH|YEAR&date=2026-12-08&partnerId=…
-GET /api/v1/reports/{name}/export?format=CSV|PDF|JSON&period=CUSTOM&from=2026-01-01&until=2026-06-30
+POST /api/v1/reports/{SUMMARY|ACCOUNTS|AGREEMENTS|COMPANIES}/getReport
+     {"period": "WEEK|MONTH|YEAR", "date": "2026-12-08", "partnerId": "…"}        -> JSON
+POST /api/v1/reports/{name}/export
+     {"format": "CSV|PDF|JSON", "period": "CUSTOM", "from": "2026-01-01", "until": "2026-06-30"}  -> file
 ```
 
 GDPR: the manager gets people by user name only (no names, e-mails or personal codes); the auditor
@@ -262,6 +265,7 @@ committed files.
 | `DOCUMENT_REGISTER_TYPE`, `DOCUMENT_REGISTER_NAME` | `WEBDESKTOP`, `WebDesktop` | Which document register signed agreements are sent to; the name is shown on the *Send to …* button |
 | `DOCUMENT_REGISTER_ENABLED`, `WEBDESKTOP_BASE_URL`, `WEBDESKTOP_USERNAME`, `WEBDESKTOP_PASSWORD` | off, empty | Register connection, for when its API is known |
 | `DB_POOL_SIZE` | `5` | Database connections per service (both services) |
+| `DB_CONNECTION_TIMEOUT_MS`, `DB_LEAK_DETECTION_THRESHOLD_MS` | `10000`, `30000` | Wait at most this long for a free connection; log a connection held longer than this (0 = off). Both services. |
 | `portal.lifecycle.cron` | `0 5 0 * * *` | Daily run: expiry statuses and retention |
 
 ### Account service
@@ -392,7 +396,8 @@ Directory writes go behind the account service's `DirectoryGateway` port; add an
 * **Connections and sessions**: no code opens a database connection by hand. Spring takes one from the
   Hikari pool for each transaction and returns it when the transaction ends, also on an exception;
   `open-in-view` is off, so no connection is held while a response is written. The pool has a connect
-  timeout and leak detection (a connection held > 30 s is logged). HTTP clients have connect and read
+  timeout and leak detection (defaults 10 s and 30 s, set with `DB_CONNECTION_TIMEOUT_MS` and
+  `DB_LEAK_DETECTION_THRESHOLD_MS` in `.env`). HTTP clients have connect and read
   timeouts. Files and PDF documents are closed with Kotlin `use` (try-with-resources).
 * **Errors**: business errors are typed exceptions mapped in one place to RFC 9457 problems; anything
   unexpected becomes a generic 500 without details. Background jobs catch failures per item, record them
