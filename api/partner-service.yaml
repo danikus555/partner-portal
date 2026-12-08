@@ -1196,10 +1196,18 @@ components:
         validFrom: { type: string, format: date }
         validUntil: { type: string, format: date }
         additionalAccess: { $ref: '#/components/schemas/AdditionalAccess' }
+        serviceSystem:
+          type: string
+          pattern: '^[a-z0-9-]{1,32}$'
+          description: |
+            Leave empty for a named account (e.g. name.surname@tlu.ee). Set to a system slug (e.g. ois, moodle,
+            virosoft) to request a service account for that system instead; the account service names it from
+            its TEST/LIVE template (e.g. moodle.test.partner@tlu.ee). The person stays the responsible user.
+          example: moodle
     ExternalSystem:
       type: string
       description: Other systems the person may need access to
-      enum: [OIS, MOODLE, OTHER]
+      enum: [OIS, MOODLE, VIROSOFT, OTHER]
     AdditionalAccess:
       type: object
       description: |
@@ -1208,7 +1216,7 @@ components:
       properties:
         systems:
           type: array
-          maxItems: 3
+          maxItems: 4
           uniqueItems: true
           items: { $ref: '#/components/schemas/ExternalSystem' }
         otherSystems: { type: string, maxLength: 200 }
@@ -1255,7 +1263,19 @@ components:
         decidedAt: { type: string, format: date-time }
         decisionReason: { type: string }
         additionalAccess: { $ref: '#/components/schemas/AdditionalAccess' }
+        serviceSystem:
+          type: string
+          description: Set when a service account for this system was requested instead of a named account
+        serviceAccount: { $ref: '#/components/schemas/ServiceAccount' }
         version: { type: integer, format: int64 }
+    ServiceAccount:
+      type: object
+      description: The service account of the request as last reported by the account service
+      required: [accountStatus, syncPending]
+      properties:
+        accountStatus: { $ref: '#/components/schemas/AccountStatus' }
+        accountName: { type: string, example: moodle.test.partner@tlu.ee }
+        syncPending: { type: boolean }
     AccessRequestPage:
       type: object
       required: [items, page, size, totalElements]

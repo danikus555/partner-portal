@@ -63,7 +63,7 @@ class LifecycleService(
             if (grant.expireIfEnded(today)) {
                 requests.save(grant)
                 audit.record(Actor.SYSTEM, "ACCESS_EXPIRED", AccessService.AGGREGATE, grant.id)
-                grant.personId?.let(touched::add)
+                grant.accountSubjectId?.let(touched::add)
             }
         }
 
@@ -98,7 +98,7 @@ class LifecycleService(
             if (grant.followAgreementRenewal(event.previousUntil, event.newUntil)) {
                 requests.save(grant)
                 audit.record(event.actor, "ACCESS_VALIDITY_FOLLOWED_AGREEMENT", AccessService.AGGREGATE, grant.id, mapOf("validUntil" to "${grant.period.validUntil}"))
-                if (grant.status == AccessRequestStatus.APPROVED) grant.personId?.let(touched::add)
+                if (grant.status == AccessRequestStatus.APPROVED) grant.accountSubjectId?.let(touched::add)
             }
         }
         touched.forEach { access.synchronise(it) }
@@ -117,7 +117,7 @@ class LifecycleService(
                 grant.revoke(actor, reason, clock.instant())
                 requests.save(grant)
                 audit.record(actor, "ACCESS_REVOKED", AccessService.AGGREGATE, grant.id, mapOf("cause" to reason))
-                if (wasApproved) grant.personId?.let(touched::add)
+                if (wasApproved) grant.accountSubjectId?.let(touched::add)
             }
         touched.forEach { access.synchronise(it) }
     }

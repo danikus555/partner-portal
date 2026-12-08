@@ -62,6 +62,8 @@ data class CreateAccessRequestCommand(
     val validFrom: LocalDate,
     val validUntil: LocalDate,
     val additionalAccess: AdditionalAccess = AdditionalAccess.NONE,
+    /** Null for a named account; a system slug (e.g. moodle) for a service account. */
+    val serviceSystem: String? = null,
 ) {
     override fun toString() = "CreateAccessRequestCommand(agreementId=$agreementId, ***)"
 }
@@ -109,6 +111,7 @@ class AccessService(
             actor = actor,
             now = clock.instant(),
             additionalAccess = command.additionalAccess,
+            serviceSystem = command.serviceSystem,
         )
         val saved = requests.save(request)
         audit.record(
@@ -117,6 +120,7 @@ class AccessService(
                 "agreementId" to "${saved.agreementId}", "identityMatch" to saved.identityMatch.name,
                 "status" to saved.status.name, "validFrom" to "${saved.period.validFrom}", "validUntil" to "${saved.period.validUntil}",
                 "additionalSystems" to saved.additionalAccess.systems.sorted().joinToString(","),
+                "accountType" to if (saved.isServiceAccount) "SERVICE:${saved.serviceSystem}" else "NAMED",
             ),
         )
         log.info("Access request {} created, identity match {}", saved.id, saved.identityMatch)
@@ -154,7 +158,7 @@ class AccessService(
         request.approve(actor, clock.instant(), agreement.status == AgreementStatus.APPROVED)
         val saved = requests.save(request)
         audit.record(actor, "ACCESS_APPROVED", AGGREGATE, id)
-        return DecisionOutcome(saved, synchronise(saved.personId!!))
+        return DecisionOutcome(saved, synchronise(saved.accountSubjectId!!))
     }
 
     fun revoke(id: UUID, reason: String, actor: Actor): DecisionOutcome {
@@ -163,11 +167,15 @@ class AccessService(
         request.revoke(actor, reason, clock.instant())
         val saved = requests.save(request)
         audit.record(actor, "ACCESS_REVOKED", AGGREGATE, id)
-        return DecisionOutcome(saved, if (wasApproved) synchronise(saved.personId!!) else null)
+        return DecisionOutcome(saved, if (wasApproved) synchronise(saved.accountSubjectId!!) else null)
     }
 
-    /** Queues a message with the person's current relationships to the account service. */
-    fun synchronise(personId: UUID): AccountSync = accounts.request(personId)
+    /** Queues a message with the current relationships of a person (or of a service account's request). */
+    fun synchronise(subjectId: UUID): AccountSync = accounts.request(subjectId)
+
+    /** The service account of a request as last reported by the account service; null for named accounts. */
+    @Transactional(readOnly = true)
+    fun serviceAccount(request: AccessRequest): AccountView? = if (request.isServiceAccount) accounts.view(request.id) else null
 
     @Transactional(readOnly = true)
     fun get(id: UUID) = load(id)

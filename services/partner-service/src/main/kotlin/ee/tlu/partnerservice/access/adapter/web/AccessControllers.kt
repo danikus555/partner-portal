@@ -25,6 +25,8 @@ import ee.tlu.partnerservice.api.model.PersonSummaryDto
 import ee.tlu.partnerservice.api.model.ProcessingAcceptedDto
 import ee.tlu.partnerservice.api.model.ReasonRequestDto
 import ee.tlu.partnerservice.api.model.ResolveIdentityRequestDto
+import ee.tlu.partnerservice.api.model.ServiceAccountDto
+import ee.tlu.partnerservice.accountsync.application.AccountView
 import ee.tlu.platform.security.CurrentActor
 import ee.tlu.partnerservice.shared.adapter.web.toOffset
 import ee.tlu.platform.kernel.PageRequest
@@ -54,21 +56,22 @@ class AccessRequestController(private val access: AccessService, private val act
                 additionalAccess = r.additionalAccess?.let { a ->
                     AdditionalAccess.of(a.systems.orEmpty().map { ExternalSystem.valueOf(it.value) }.toSet(), a.otherSystems, a.comment)
                 } ?: AdditionalAccess.NONE,
+                serviceSystem = r.serviceSystem,
             ),
             actor.get(),
         )
         return ResponseEntity.created(URI.create("/api/v1/access-requests/${created.id}")).body(created.toDto())
     }
 
-    override fun getAccessRequest(accessRequestId: UUID) = ResponseEntity.ok(access.get(accessRequestId).toDto())
+    override fun getAccessRequest(accessRequestId: UUID) = ResponseEntity.ok(access.get(accessRequestId).withAccount())
 
     override fun listAccessRequests(status: AccessRequestStatusDto?, page: Int, size: Int): ResponseEntity<AccessRequestPageDto> {
         val result = access.list(status?.let { AccessRequestStatus.valueOf(it.value) }, PageRequest(page, size))
-        return ResponseEntity.ok(AccessRequestPageDto(result.items.map { it.toDto() }, result.page, result.size, result.totalElements))
+        return ResponseEntity.ok(AccessRequestPageDto(result.items.map { it.withAccount() }, result.page, result.size, result.totalElements))
     }
 
     override fun listAgreementAccessRequests(agreementId: UUID) =
-        ResponseEntity.ok(access.listByAgreement(agreementId).map { it.toDto() })
+        ResponseEntity.ok(access.listByAgreement(agreementId).map { it.withAccount() })
 
     override fun approveAccessRequest(accessRequestId: UUID) =
         accepted(access.approve(accessRequestId, actor.get()), "Access approved; directory change accepted for processing")
@@ -82,6 +85,8 @@ class AccessRequestController(private val access: AccessService, private val act
                 accessRequestId, resolveIdentityRequestDto.existingPersonId, resolveIdentityRequestDto.createNewPerson == true, actor.get(),
             ).toDto(),
         )
+
+    private fun AccessRequest.withAccount() = toDto(access.serviceAccount(this))
 
     /** 202: the account service is told asynchronously; the account status follows. */
     private fun accepted(outcome: DecisionOutcome, message: String) = ResponseEntity.status(HttpStatus.ACCEPTED).body(
@@ -122,7 +127,7 @@ class PersonController(private val access: AccessService) : PersonsApi {
     }
 }
 
-internal fun AccessRequest.toDto() = AccessRequestDto(
+internal fun AccessRequest.toDto(serviceAccount: AccountView? = null) = AccessRequestDto(
     id = id,
     agreementId = agreementId,
     partnerId = partnerId,
@@ -150,4 +155,6 @@ internal fun AccessRequest.toDto() = AccessRequestDto(
     decidedBy = decidedBy,
     decidedAt = decidedAt?.toOffset(),
     decisionReason = decisionReason,
+    serviceSystem = serviceSystem,
+    serviceAccount = serviceAccount?.let { ServiceAccountDto(AccountStatusDto.forValue(it.status.name), it.syncPending, it.accountName) },
 )

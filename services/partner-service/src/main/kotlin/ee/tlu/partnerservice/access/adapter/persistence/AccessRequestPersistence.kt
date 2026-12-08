@@ -68,6 +68,7 @@ class AccessRequestEntity(
     @Convert(converter = StringSetConverter::class) var extraSystems: Set<String> = emptySet(),
     var extraSystemsOther: String? = null,
     var extraAccessComment: String? = null,
+    var serviceSystem: String? = null,
 )
 
 interface AccessRequestJpaRepository : JpaRepository<AccessRequestEntity, UUID> {
@@ -151,6 +152,7 @@ class AccessRequestPersistenceAdapter(private val jpa: AccessRequestJpaRepositor
             extraSystems = request.additionalAccess.systems.map { it.name }.toSet()
             extraSystemsOther = request.additionalAccess.otherSystems
             extraAccessComment = request.additionalAccess.comment
+            serviceSystem = request.serviceSystem
         }
         return jpa.saveAndFlush(entity).toDomain()
     }
@@ -176,5 +178,6 @@ class AccessRequestPersistenceAdapter(private val jpa: AccessRequestJpaRepositor
         decisionReason = decisionReason,
         version = version ?: 0,
         additionalAccess = AdditionalAccess(extraSystems.map { ExternalSystem.valueOf(it) }.toSet(), extraSystemsOther, extraAccessComment),
+        serviceSystem = serviceSystem,
     )
 }
