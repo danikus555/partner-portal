@@ -36,17 +36,22 @@ export const accountApi = createClient<accountPaths>({
 accountApi.use(auth)
 
 /** Downloads a protected file with the bearer token and hands it to the browser. */
-async function fetchFile(path: string): Promise<Blob> {
+async function fetchFile(path: string, body?: unknown): Promise<Blob> {
   const token = tokenProvider()
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
   const response = await globalThis.fetch(new URL(path, config.apiBaseUrl || window.location.origin), {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    method: body === undefined ? 'GET' : 'POST',
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!response.ok) throw new ApiError(response.status)
   return response.blob()
 }
 
-export async function downloadFile(path: string, fileName: string) {
-  const url = URL.createObjectURL(await fetchFile(path))
+/** Downloads a file; with [body] the request is a POST with that JSON body (parameters stay out of the URL). */
+export async function downloadFile(path: string, fileName: string, body?: unknown) {
+  const url = URL.createObjectURL(await fetchFile(path, body))
   const link = document.createElement('a')
   link.href = url
   link.download = fileName
