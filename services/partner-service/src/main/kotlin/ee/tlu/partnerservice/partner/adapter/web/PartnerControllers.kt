@@ -1,5 +1,7 @@
 package ee.tlu.partnerservice.partner.adapter.web
 
+import ee.tlu.partnerservice.api.model.SuggestedRoleDto
+import ee.tlu.partnerservice.partner.domain.SuggestedRole
 import ee.tlu.partnerservice.api.PartnersApi
 import ee.tlu.partnerservice.api.RegistrationApi
 import ee.tlu.partnerservice.api.model.ContactPersonDto
@@ -74,7 +76,10 @@ class RegistrationController(private val partners: PartnerService) : Registratio
                 contact = r.contactPerson.toInput(),
                 tluContactEmail = r.tluContactEmail,
                 proposedWorkers = r.proposedWorkers.orEmpty().map {
-                    ProposedWorkerInput(it.firstName, it.lastName, it.email, it.workDescription, it.validFrom, it.validUntil)
+                    ProposedWorkerInput(
+                        it.firstName, it.lastName, it.email, it.workDescription, it.validFrom, it.validUntil,
+                        it.suggestedRole?.let { r -> SuggestedRole.valueOf(r.value) },
+                    )
                 },
                 privacyNoticeAccepted = r.privacyNoticeAccepted,
             ),
@@ -94,7 +99,10 @@ internal fun Partner.toDto() = PartnerDto(
     source = PartnerSourceDto.forValue(source.name),
     contactPersons = contacts.map { ContactPersonDto(it.id, it.name.firstName, it.name.lastName, it.email.value, it.phone) },
     proposedWorkers = proposedWorkers.map {
-        ProposedWorkerDto(it.name.firstName, it.name.lastName, it.email.value, it.period.validFrom, it.period.validUntil, it.id, it.workDescription)
+        ProposedWorkerDto(
+            it.name.firstName, it.name.lastName, it.email.value, it.period.validFrom, it.period.validUntil, it.id, it.workDescription,
+            it.suggestedRole?.let { r -> SuggestedRoleDto.forValue(r.name) },
+        )
     },
     createdAt = createdAt.toOffset(),
     version = version,

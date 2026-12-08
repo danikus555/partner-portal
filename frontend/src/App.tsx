@@ -39,7 +39,10 @@ function Header() {
   return (
     <header className="topbar">
       <a href="#main" className="skip-link">Skip to content</a>
-      <Link to="/" className="brand">{config.logoUrl && <img src={config.logoUrl} alt="" className="logo" />}{config.orgShortName} partner portal</Link>
+      <Link to="/" className="brand" aria-label={`${config.orgName} partner portal, home`}>
+        {config.logoUrl && <img src={config.logoUrl} alt="" className="logo" />}
+        <span className="brand-title"><span className="brand-org">{config.orgShortName}</span><span className="brand-name">Partner portal</span></span>
+      </Link>
       {session.isAuthenticated && session.user && (
         <nav>
           <NavLink to="/staff/partners">Partners</NavLink>

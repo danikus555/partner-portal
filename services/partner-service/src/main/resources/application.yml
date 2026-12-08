@@ -4,12 +4,17 @@ spring:
   threads:
     virtual:
       enabled: true
+  lifecycle:
+    # finish running requests on shutdown (rolling deploys), within the container stop grace period
+    timeout-per-shutdown-phase: 20s
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/partner}
     username: ${DB_USER:partner_app}
     password: ${DB_PASSWORD:}
     hikari:
-      maximum-pool-size: 10
+      # small pool: virtual threads wait for a connection instead of holding many idle ones
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+      minimum-idle: 1
   jpa:
     open-in-view: false
     hibernate:
@@ -99,9 +104,12 @@ portal:
   documents:
     max-size: ${DOCUMENT_MAX_SIZE:10MB}
     max-per-agreement: 20
-  # Document management system. Not connected yet: the API, user and password are placeholders.
-  webdesktop:
-    enabled: ${WEBDESKTOP_ENABLED:false}
+  # Document register ("Send to document register"). At TLÜ this is WebDesktop.
+  # Not connected yet: the API, user and password are placeholders until the integration exists.
+  document-register:
+    type: ${DOCUMENT_REGISTER_TYPE:WEBDESKTOP}
+    name: ${DOCUMENT_REGISTER_NAME:WebDesktop}
+    enabled: ${DOCUMENT_REGISTER_ENABLED:false}
     base-url: ${WEBDESKTOP_BASE_URL:}
     username: ${WEBDESKTOP_USERNAME:}
     password: ${WEBDESKTOP_PASSWORD:}

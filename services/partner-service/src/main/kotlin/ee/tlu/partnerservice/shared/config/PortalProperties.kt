@@ -13,7 +13,7 @@ data class PortalProperties(
     val identity: Identity = Identity(),
     val accountService: AccountService = AccountService(),
     val documents: Documents = Documents(),
-    val webdesktop: WebDesktop = WebDesktop(),
+    val documentRegister: DocumentRegister = DocumentRegister(),
     val retention: Retention = Retention(),
     val registration: Registration = Registration(),
     val cors: Cors = Cors(),
@@ -55,14 +55,20 @@ data class PortalProperties(
 
     data class Documents(val maxSize: org.springframework.util.unit.DataSize = org.springframework.util.unit.DataSize.ofMegabytes(10), val maxPerAgreement: Int = 20)
 
-    /** Document management system. Not connected yet: fill in when its API is known. */
-    data class WebDesktop(
+    /** Which document register the files go to ("Send to document register"). */
+    enum class DocumentRegisterType { WEBDESKTOP }
+
+    /** The document register (WebDesktop at TLÜ). Not connected yet: fill in when its API is known. */
+    data class DocumentRegister(
+        val type: DocumentRegisterType = DocumentRegisterType.WEBDESKTOP,
+        /** Shown in the portal, e.g. on the "Send to WebDesktop" button. */
+        val name: String = "WebDesktop",
         val enabled: Boolean = false,
         val baseUrl: String = "",
         val username: String = "",
         val password: String = "",
     ) {
-        override fun toString() = "WebDesktop(enabled=$enabled, baseUrl=$baseUrl)"
+        override fun toString() = "DocumentRegister(type=$type, name=$name, enabled=$enabled, baseUrl=$baseUrl)"
     }
 
     data class Retention(

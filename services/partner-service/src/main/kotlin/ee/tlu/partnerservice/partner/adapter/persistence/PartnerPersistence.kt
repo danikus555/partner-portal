@@ -7,6 +7,7 @@ import ee.tlu.partnerservice.partner.domain.PartnerSource
 import ee.tlu.partnerservice.partner.domain.PartnerStatus
 import ee.tlu.partnerservice.partner.domain.ProposedWorker
 import ee.tlu.partnerservice.partner.domain.RegistryCode
+import ee.tlu.partnerservice.partner.domain.SuggestedRole
 import ee.tlu.partnerservice.shared.adapter.persistence.toPage
 import ee.tlu.partnerservice.shared.adapter.persistence.toSpring
 import ee.tlu.platform.kernel.Page
@@ -85,6 +86,7 @@ class ProposedWorkerEntity(
     var workDescription: String?,
     var validFrom: LocalDate,
     var validUntil: LocalDate,
+    var suggestedRole: String? = null,
 )
 
 interface PartnerJpaRepository : JpaRepository<PartnerEntity, UUID> {
@@ -153,6 +155,7 @@ class PartnerPersistenceAdapter(private val jpa: PartnerJpaRepository) : Partner
                 partner.proposedWorkers.forEachIndexed { i, w ->
                     e.proposedWorkers += ProposedWorkerEntity(
                         w.id, i, w.name.firstName, w.name.lastName, w.email.value, w.workDescription, w.period.validFrom, w.period.validUntil,
+                        w.suggestedRole?.name,
                     )
                 }
             }
@@ -178,7 +181,10 @@ class PartnerPersistenceAdapter(private val jpa: PartnerJpaRepository) : Partner
         tluContactEmail = tluContactEmail?.let { EmailAddress.of(it) },
         contacts = contacts.map { ContactPerson(it.id, PersonName(it.firstName, it.lastName), EmailAddress.of(it.email), it.phone) },
         proposedWorkers = proposedWorkers.map {
-            ProposedWorker(it.id, PersonName(it.firstName, it.lastName), EmailAddress.of(it.email), it.workDescription, ValidityPeriod(it.validFrom, it.validUntil))
+            ProposedWorker(
+                it.id, PersonName(it.firstName, it.lastName), EmailAddress.of(it.email), it.workDescription,
+                ValidityPeriod(it.validFrom, it.validUntil), it.suggestedRole?.let { r -> SuggestedRole.valueOf(r) },
+            )
         },
         privacyNoticeVersion = privacyNoticeVersion,
         createdBy = createdBy,

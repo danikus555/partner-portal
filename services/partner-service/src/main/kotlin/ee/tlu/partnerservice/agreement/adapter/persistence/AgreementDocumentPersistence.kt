@@ -35,8 +35,7 @@ class AgreementDocumentEntity(
     var uploadedBy: String,
     var uploadedAt: Instant,
     @Enumerated(EnumType.STRING) var archiveStatus: ArchiveStatus,
-    var webDesktopName: String? = null,
-    var webDesktopUrl: String? = null,
+    var linkUrl: String? = null,
 )
 
 interface AgreementDocumentJpaRepository : JpaRepository<AgreementDocumentEntity, UUID> {
@@ -67,8 +66,7 @@ class AgreementDocumentPersistenceAdapter(
         }
         entity.archiveStatus = document.archiveStatus
         entity.description = document.details.description
-        entity.webDesktopName = document.details.webDesktopName
-        entity.webDesktopUrl = document.details.webDesktopUrl
+        entity.linkUrl = document.details.link
         val saved = jpa.saveAndFlush(entity)
         if (content != null) {
             jdbc.sql("update agreement_document set content = :content where id = :id")
@@ -91,7 +89,7 @@ class AgreementDocumentPersistenceAdapter(
     override fun deleteForAgreementsEndedBefore(cutoff: LocalDate) = jpa.deleteForAgreementsEndedBefore(cutoff)
 
     private fun AgreementDocumentEntity.toDomain() = AgreementDocument.restore(
-        id, agreementId, fileName, documentType, sizeBytes, sha256, DocumentDetails(description, webDesktopName, webDesktopUrl),
+        id, agreementId, fileName, documentType, sizeBytes, sha256, DocumentDetails(description, linkUrl),
         uploadedBy, uploadedAt, archiveStatus,
     )
 }

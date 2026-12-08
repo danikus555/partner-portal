@@ -39,12 +39,17 @@ export function ProvisioningPage() {
   const session = useSession()
   const [jobs, setJobs] = useState<AccountSchemas['ProvisioningJobPage']>()
   const [accounts, setAccounts] = useState<AccountSchemas['AccountPage']>()
+  const [waiting, setWaiting] = useState<Schemas['AccessRequest'][]>([])
   const [error, setError] = useState<string>()
 
   const load = useCallback(async () => {
     try {
       setJobs(unwrap(await accountApi.GET('/api/v1/provisioning/jobs', { params: { query: { size: 100 } } })))
       setAccounts(unwrap(await accountApi.GET('/api/v1/accounts', { params: { query: { size: 100 } } })))
+      // people added to an agreement get an account only after a manager confirms them
+      const pending = await Promise.all((['MANUAL_REVIEW', 'PENDING_APPROVAL'] as const).map(async (status) =>
+        unwrap(await api.GET('/api/v1/access-requests', { params: { query: { status, size: 100 } } })).items))
+      setWaiting(pending.flat())
     } catch (e) {
       setError(describeError(e))
     }
@@ -65,6 +70,13 @@ export function ProvisioningPage() {
 
   return (
     <>
+      <Section title={`Waiting for confirmation (${waiting.length})`}>
+        <p className="muted">
+          People added to an agreement appear under Accounts only after a manager confirms them here or on the agreement page.
+        </p>
+        <AccessRequestTable requests={waiting} onChanged={load} onError={setError} showAgreement />
+      </Section>
+
       <Section title="Accounts" actions={<button className="secondary" onClick={() => void load()}>Refresh</button>}>
         <p className="muted">Kept by the account service. Accounts are enabled at 05:00 on the first day and disabled at 23:59 on the last day of a relationship.</p>
         <ErrorBox message={error} />

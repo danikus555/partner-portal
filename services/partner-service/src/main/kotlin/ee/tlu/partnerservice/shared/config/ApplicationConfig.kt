@@ -10,7 +10,7 @@ import ee.tlu.partnerservice.accountsync.application.AccountServiceGateway
 import ee.tlu.partnerservice.accountsync.application.AccountSyncRepository
 import ee.tlu.partnerservice.accountsync.application.AccountSyncService
 import ee.tlu.partnerservice.accountsync.application.AccountSyncSettings
-import ee.tlu.partnerservice.agreement.adapter.archive.DisabledWebDesktopArchive
+import ee.tlu.partnerservice.agreement.adapter.archive.NotConnectedDocumentRegister
 import ee.tlu.partnerservice.agreement.application.AgreementDocumentRepository
 import ee.tlu.partnerservice.agreement.application.AgreementDocumentService
 import ee.tlu.partnerservice.agreement.application.AgreementRepository
@@ -75,8 +75,9 @@ class ApplicationConfig(private val props: PortalProperties) {
     @Bean
     @ConditionalOnMissingBean
     fun documentArchive(): DocumentArchive {
-        check(!props.webdesktop.enabled) { "portal.webdesktop.enabled=true but the WebDesktop adapter is not built yet" }
-        return DisabledWebDesktopArchive()
+        val register = props.documentRegister
+        check(!register.enabled) { "portal.document-register.enabled=true but the ${register.type} adapter is not built yet" }
+        return NotConnectedDocumentRegister(register.name)
     }
 
     @Bean

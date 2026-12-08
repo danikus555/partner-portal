@@ -1,5 +1,8 @@
 package ee.tlu.partnerservice.audit.adapter.web
 
+import ee.tlu.partnerservice.agreement.application.DocumentArchive
+import ee.tlu.partnerservice.api.model.PortalSettingsDocumentRegisterDto
+import ee.tlu.partnerservice.api.model.PortalSettingsDto
 import ee.tlu.partnerservice.api.AuditApi
 import ee.tlu.partnerservice.api.SessionApi
 import ee.tlu.partnerservice.api.model.AuditEventDto
@@ -30,7 +33,21 @@ class AuditController(private val audit: AuditQueries) : AuditApi {
 }
 
 @RestController
-class SessionController(private val actor: CurrentActor, private val props: PortalProperties) : SessionApi {
+class SessionController(
+    private val actor: CurrentActor,
+    private val props: PortalProperties,
+    private val documentRegister: DocumentArchive,
+) : SessionApi {
+    override fun getPortalSettings() = ResponseEntity.ok(
+        PortalSettingsDto(
+            PortalSettingsDocumentRegisterDto(
+                type = PortalSettingsDocumentRegisterDto.Type.forValue(props.documentRegister.type.name),
+                name = documentRegister.name,
+                connected = documentRegister.connected,
+            ),
+        ),
+    )
+
     override fun getCurrentUser(): ResponseEntity<CurrentUserDto> {
         val current = actor.get()
         val token = SecurityContextHolder.getContext().authentication as? JwtAuthenticationToken

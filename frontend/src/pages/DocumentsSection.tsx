@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, describeError, unwrap, type Schemas } from '../api/client'
+import { api, describeError, downloadFile, unwrap, viewFile, type Schemas } from '../api/client'
 import { Field, formatDate, Section, StatusBadge } from '../components/ui'
 
 const ACCEPT = '.pdf,.docx,.png,.jpg,.jpeg'
 const MAX_BYTES = 10 * 1024 * 1024
 
-type Details = { description: string; webDesktopName: string; webDesktopUrl: string }
-const EMPTY: Details = { description: '', webDesktopName: '', webDesktopUrl: '' }
+type Details = { description: string; link: string }
+const EMPTY: Details = { description: '', link: '' }
+type Register = Schemas['PortalSettings']['documentRegister']
 
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 
@@ -21,34 +22,33 @@ export function isWebLink(value: string): boolean {
   }
 }
 
+const clean = (d: Details) => ({ description: d.description.trim() || undefined, link: d.link.trim() || undefined })
+
 function DetailsFields({ value, onChange }: { value: Details; onChange: (d: Details) => void }) {
   return (
     <>
-      <Field label="Description (optional)">
-        <input value={value.description} maxLength={500} onChange={(e) => onChange({ ...value, description: e.target.value })} />
+      <Field label="Description" className="grow">
+        <input value={value.description} maxLength={500} placeholder="e.g. Signed contract" onChange={(e) => onChange({ ...value, description: e.target.value })} />
       </Field>
-      <Field label="WebDesktop name (optional)" hint="Can be added later">
-        <input value={value.webDesktopName} maxLength={200} onChange={(e) => onChange({ ...value, webDesktopName: e.target.value })} />
-      </Field>
-      <Field label="WebDesktop link (optional)" hint="https://…">
-        <input type="url" value={value.webDesktopUrl} maxLength={500} aria-invalid={!isWebLink(value.webDesktopUrl)}
-          onChange={(e) => onChange({ ...value, webDesktopUrl: e.target.value })} />
+      <Field label="Link (URL)" className="grow">
+        <input type="url" value={value.link} maxLength={500} placeholder="https://…" aria-invalid={!isWebLink(value.link)}
+          onChange={(e) => onChange({ ...value, link: e.target.value })} />
       </Field>
     </>
   )
 }
 
 /**
- * Signed agreement documents, kept by the partner service until WebDesktop takes them over.
- * The file comes first; description and WebDesktop name and link can be filled in later.
+ * Signed agreement documents. The file comes first; description and link can be filled in later.
+ * "Send to <register>" hands a file to the document register (WebDesktop) once that is connected.
  */
-export function DocumentsSection({ agreementId, canUpload, onError, download }: {
+export function DocumentsSection({ agreementId, canUpload, onError }: {
   agreementId: string
   canUpload: boolean
   onError: (message?: string) => void
-  download: (path: string, fileName: string) => Promise<void>
 }) {
   const [documents, setDocuments] = useState<Schemas['AgreementDocument'][]>([])
+  const [register, setRegister] = useState<Register>()
   const [details, setDetails] = useState<Details>(EMPTY)
   const [editing, setEditing] = useState<{ id: string; details: Details } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -64,20 +64,30 @@ export function DocumentsSection({ agreementId, canUpload, onError, download }: 
 
   useEffect(() => {
     void load()
+    void api.GET('/api/v1/settings').then((r) => setRegister(r.data?.documentRegister)).catch(() => undefined)
   }, [load])
+
+  async function run(action: () => Promise<unknown>) {
+    onError(undefined)
+    try {
+      await action()
+      await load()
+    } catch (err) {
+      onError(describeError(err))
+    }
+  }
 
   async function upload(e: FormEvent) {
     e.preventDefault()
     const file = fileInput.current?.files?.[0]
     if (!file) return onError('Choose a file first.')
     if (file.size > MAX_BYTES) return onError('The file is larger than 10 MB.')
-    if (!isWebLink(details.webDesktopUrl)) return onError('The WebDesktop link must be a full http(s) link.')
+    if (!isWebLink(details.link)) return onError('The link must be a full http(s) address.')
     setBusy(true)
-    onError(undefined)
-    try {
+    await run(async () => {
       const form = new FormData()
       form.append('file', file)
-      for (const [key, value] of Object.entries(details)) if (value.trim()) form.append(key, value.trim())
+      for (const [key, value] of Object.entries(clean(details))) if (value) form.append(key, value)
       unwrap(await api.POST('/api/v1/agreements/{agreementId}/documents', {
         params: { path: { agreementId } },
         // multipart is built by the browser; the generated type only describes the fields
@@ -86,72 +96,76 @@ export function DocumentsSection({ agreementId, canUpload, onError, download }: 
       }))
       setDetails(EMPTY)
       if (fileInput.current) fileInput.current.value = ''
-      await load()
-    } catch (err) {
-      onError(describeError(err))
-    } finally {
-      setBusy(false)
-    }
+    })
+    setBusy(false)
   }
 
-  async function saveDetails(e: FormEvent) {
+  function saveDetails(e: FormEvent) {
     e.preventDefault()
     if (!editing) return
-    if (!isWebLink(editing.details.webDesktopUrl)) return onError('The WebDesktop link must be a full http(s) link.')
-    onError(undefined)
-    try {
-      const d = editing.details
-      unwrap(await api.PATCH('/api/v1/documents/{documentId}', {
-        params: { path: { documentId: editing.id } },
-        body: { description: d.description.trim() || undefined, webDesktopName: d.webDesktopName.trim() || undefined, webDesktopUrl: d.webDesktopUrl.trim() || undefined },
-      }))
+    if (!isWebLink(editing.details.link)) return onError('The link must be a full http(s) address.')
+    void run(async () => {
+      unwrap(await api.PATCH('/api/v1/documents/{documentId}', { params: { path: { documentId: editing.id } }, body: clean(editing.details) }))
       setEditing(null)
-      await load()
-    } catch (err) {
-      onError(describeError(err))
-    }
+    })
   }
+
+  const send = (documentId: string) =>
+    run(async () => unwrap(await api.POST('/api/v1/documents/{documentId}/send-to-register', { params: { path: { documentId } } })))
+
+  const registerName = register?.name ?? 'document register'
+  const columns = canUpload ? 6 : 5
 
   return (
     <Section title="Documents">
       {documents.length > 0 ? (
         <table>
-          <thead><tr><th>File</th><th>Description</th><th>WebDesktop</th><th>Size</th><th>Uploaded</th><th>Stored in</th>{canUpload && <th><span className="visually-hidden">Actions</span></th>}</tr></thead>
+          <thead><tr><th>File</th><th>Description</th><th>Size</th><th>Uploaded</th><th>Kept in</th>{canUpload && <th><span className="visually-hidden">Actions</span></th>}</tr></thead>
           <tbody>
             {documents.map((d) => editing?.id === d.id ? (
               <tr key={d.id}>
-                <td colSpan={canUpload ? 7 : 6}>
-                  <form className="inline-form" onSubmit={saveDetails} aria-label={`Details of ${d.fileName}`}>
-                    <strong>{d.fileName}</strong>
+                <td colSpan={columns}>
+                  <form className="form-row" onSubmit={saveDetails} aria-label={`Details of ${d.fileName}`}>
+                    <Field label="File"><span className="field-value">{d.fileName}</span></Field>
                     <DetailsFields value={editing.details} onChange={(details) => setEditing({ id: d.id, details })} />
-                    <button type="submit">Save</button>
-                    <button type="button" className="secondary" onClick={() => setEditing(null)}>Cancel</button>
+                    <div className="form-actions">
+                      <button type="submit">Save</button>
+                      <button type="button" className="secondary" onClick={() => setEditing(null)}>Cancel</button>
+                    </div>
                   </form>
                 </td>
               </tr>
             ) : (
               <tr key={d.id}>
                 <td>
-                  <button type="button" className="link" title="Open or download"
-                    onClick={() => download(`/api/v1/documents/${d.id}/content`, d.fileName).catch((e) => onError(describeError(e)))}>
+                  <button type="button" className="link" title="Open to read (DOCX files are downloaded)"
+                    onClick={() => viewFile(`/api/v1/documents/${d.id}/content`, d.fileName, d.contentType).catch((e) => onError(describeError(e)))}>
                     {d.fileName}
                   </button>
+                  {' '}
+                  <button type="button" className="link small" aria-label={`Download ${d.fileName}`}
+                    onClick={() => downloadFile(`/api/v1/documents/${d.id}/content`, d.fileName).catch((e) => onError(describeError(e)))}>
+                    Download
+                  </button>
                 </td>
-                <td>{d.description}</td>
                 <td>
-                  {d.webDesktopUrl
-                    ? <a href={d.webDesktopUrl} target="_blank" rel="noopener noreferrer">{d.webDesktopName ?? 'Open in WebDesktop'}</a>
-                    : (d.webDesktopName ?? <span className="muted">Not yet</span>)}
+                  {d.description}
+                  {d.link && <>{d.description && <br />}<a href={d.link} target="_blank" rel="noopener noreferrer">Open link</a></>}
                 </td>
                 <td>{size(d.sizeBytes)}</td>
                 <td>{d.uploadedBy}, {formatDate(d.uploadedAt)}</td>
-                <td><StatusBadge status={d.archiveStatus === 'LOCAL' ? 'PORTAL' : 'WEBDESKTOP'} /></td>
+                <td><StatusBadge status={d.archiveStatus === 'LOCAL' ? 'PORTAL' : registerName.toUpperCase()} /></td>
                 {canUpload && (
-                  <td>
-                    <button type="button" className="secondary" onClick={() => setEditing({
-                      id: d.id,
-                      details: { description: d.description ?? '', webDesktopName: d.webDesktopName ?? '', webDesktopUrl: d.webDesktopUrl ?? '' },
-                    })}>Edit details</button>
+                  <td className="row-actions">
+                    <button type="button" className="secondary" onClick={() => setEditing({ id: d.id, details: { description: d.description ?? '', link: d.link ?? '' } })}>
+                      Edit
+                    </button>
+                    {d.archiveStatus === 'LOCAL' && (
+                      <button type="button" className="secondary" disabled={!register?.connected} onClick={() => void send(d.id)}
+                        title={register?.connected ? `Send the file to ${registerName}` : `${registerName} is not connected yet`}>
+                        Send to {registerName}
+                      </button>
+                    )}
                   </td>
                 )}
               </tr>
@@ -162,17 +176,19 @@ export function DocumentsSection({ agreementId, canUpload, onError, download }: 
         <p className="muted">No documents yet.</p>
       )}
       {canUpload && (
-        <form onSubmit={upload}>
+        <form onSubmit={upload} aria-label="Add a document">
           <h3>Add a document</h3>
-          <p className="muted">1. Choose the file (PDF, DOCX, PNG or JPEG, up to 10 MB). 2. Add a description and the WebDesktop name and link now, or later with "Edit details".</p>
-          <div className="inline-form">
-            <Field label="File"><input type="file" accept={ACCEPT} ref={fileInput} required /></Field>
+          <div className="form-row">
+            <Field label="File" hint="PDF, DOCX, PNG or JPEG, up to 10 MB"><input type="file" accept={ACCEPT} ref={fileInput} required /></Field>
             <DetailsFields value={details} onChange={setDetails} />
-            <button type="submit" disabled={busy}>{busy ? 'Uploading…' : 'Upload'}</button>
+            <div className="form-actions"><button type="submit" disabled={busy}>{busy ? 'Uploading…' : 'Upload'}</button></div>
           </div>
         </form>
       )}
-      <p className="muted">Kept in the portal until WebDesktop is connected, and deleted 6 months after the agreement ends.</p>
+      <p className="muted">
+        Kept in the portal and deleted 6 months after the agreement ends.
+        {register && !register.connected && <> "Send to {registerName}" becomes available when {registerName} is connected.</>}
+      </p>
     </Section>
   )
 }

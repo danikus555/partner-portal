@@ -48,7 +48,7 @@ class SecurityConfig(private val props: PortalProperties) {
                 a.requestMatchers(HttpMethod.POST, "/api/v1/public/partner-registrations").permitAll()
                 a.requestMatchers("/actuator/health/**", "/actuator/info", "/openapi.yaml", "/error").permitAll()
 
-                a.requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()
+                a.requestMatchers(HttpMethod.GET, "/api/v1/me", "/api/v1/settings").authenticated()
                 a.requestMatchers(HttpMethod.GET, "/api/v1/audit-events").hasAnyRole(auditor, manager)
 
                 // decisions: the partner manager confirms partners, agreements and access
@@ -60,7 +60,7 @@ class SecurityConfig(private val props: PortalProperties) {
                 // registrations and requests: partner manager
                 a.requestMatchers(HttpMethod.POST, "/api/v1/partners", "/api/v1/partners/*/contacts").hasRole(manager)
                 a.requestMatchers(HttpMethod.POST, "/api/v1/agreements", "/api/v1/access-requests").hasRole(manager)
-                a.requestMatchers(HttpMethod.POST, "/api/v1/agreements/*/documents").hasRole(manager)
+                a.requestMatchers(HttpMethod.POST, "/api/v1/agreements/*/documents", "/api/v1/documents/*/send-to-register").hasRole(manager)
                 a.requestMatchers(HttpMethod.PATCH, "/api/v1/agreements/*", "/api/v1/documents/*").hasRole(manager)
 
                 // reading: all staff roles

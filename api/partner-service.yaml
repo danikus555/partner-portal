@@ -510,8 +510,8 @@ paths:
       operationId: uploadAgreementDocument
       summary: Upload a signed agreement document (PDF, DOCX, PNG or JPEG)
       description: |
-        Only the file is required; the description and the WebDesktop name and link can be
-        given now or later (PATCH /api/v1/documents/{documentId}).
+        Only the file is required; the description and a link can be given now or later
+        (PATCH /api/v1/documents/{documentId}).
         Stored in PostgreSQL with metadata and a SHA-256 checksum. The file type is checked from
         its content, not only its name. Deleted after the document retention period
         (`portal.retention.documents`, default 6 months after the agreement ends).
@@ -530,10 +530,7 @@ paths:
                 description:
                   type: string
                   maxLength: 500
-                webDesktopName:
-                  type: string
-                  maxLength: 200
-                webDesktopUrl:
+                link:
                   type: string
                   maxLength: 500
       responses:
@@ -553,8 +550,8 @@ paths:
     patch:
       tags: [Documents]
       operationId: updateDocumentDetails
-      summary: Fill in or correct the description and the WebDesktop name and link
-      description: Replaces all three fields; an empty or missing field is cleared.
+      summary: Fill in or correct the description and the link
+      description: Replaces both fields; an empty or missing field is cleared.
       parameters:
         - name: documentId
           in: path
@@ -575,6 +572,43 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/documents/{documentId}/send-to-register:
+    post:
+      tags: [Documents]
+      operationId: sendDocumentToRegister
+      summary: Send to document register (WebDesktop)
+      description: |
+        Hands the file to the document register configured in `portal.document-register`
+        (WebDesktop at TLÜ). Answers 409 while the register is not connected.
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The document was accepted by the register
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgreementDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/settings:
+    get:
+      tags: [Session]
+      operationId: getPortalSettings
+      summary: Settings the portal UI needs, such as which document register is used
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortalSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/v1/documents/{documentId}/content:
     get:
@@ -772,6 +806,11 @@ components:
         workDescription: { type: string, maxLength: 500 }
         validFrom: { type: string, format: date }
         validUntil: { type: string, format: date }
+        suggestedRole: { $ref: '#/components/schemas/SuggestedRole' }
+    SuggestedRole:
+      type: string
+      description: What the partner suggests the person will do. The manager decides the actual roles.
+      enum: [LECTURER, DEVELOPER, OTHER]
     ProposedWorker:
       allOf:
         - $ref: '#/components/schemas/ProposedWorkerInput'
@@ -883,7 +922,7 @@ components:
       enum: [PARTNER_PORTAL, WEBDESKTOP]
     CreateAgreementRequest:
       type: object
-      required: [partnerId, agreementNumber, agreementType, validFrom, validUntil, responsiblePersonId]
+      required: [partnerId, agreementType, validFrom, validUntil]
       properties:
         partnerId: { type: string, format: uuid }
         agreementNumber:
@@ -891,6 +930,7 @@ components:
           maxLength: 64
           pattern: '^[A-Za-z0-9/._-]{1,64}$'
           example: WD-2026-145
+          description: Optional. Without it a number like AG-2026-001 is given; it can be changed later on the agreement page.
         sourceSystem: { $ref: '#/components/schemas/SourceSystem' }
         documentReference:
           type: string
@@ -903,10 +943,14 @@ components:
           type: string
           maxLength: 64
           pattern: '^[A-Za-z0-9._@-]{1,64}$'
-          description: TLÜ sponsor responsible for the agreement
+          description: TLÜ sponsor responsible for the agreement. Defaults to the signed-in user.
     UpdateAgreementRequest:
       type: object
       properties:
+        agreementNumber:
+          type: string
+          maxLength: 64
+          pattern: '^[A-Za-z0-9/._-]{1,64}$'
         validUntil: { type: string, format: date }
         responsiblePersonId:
           type: string
@@ -942,8 +986,10 @@ components:
     # ---------- access requests ----------
     AffiliationType:
       type: string
-      description: PARTNER is the relationship, LECTURER a functional classification that can coexist.
-      enum: [PARTNER, LECTURER]
+      description: |
+        PARTNER is the relationship; LECTURER (only under a TEACHING agreement) and DEVELOPER
+        (only under a COOPERATION agreement) are functional classifications that can coexist with it.
+      enum: [PARTNER, LECTURER, DEVELOPER]
     AccessRequestStatus:
       type: string
       enum: [MANUAL_REVIEW, PENDING_APPROVAL, APPROVED, REVOKED, EXPIRED]
@@ -984,7 +1030,7 @@ components:
         affiliations:
           type: array
           minItems: 1
-          maxItems: 2
+          maxItems: 3
           uniqueItems: true
           items: { $ref: '#/components/schemas/AffiliationType' }
         requestedEntitlements:
@@ -1140,12 +1186,9 @@ components:
         sizeBytes: { type: integer, format: int64 }
         sha256: { type: string }
         description: { type: string }
-        webDesktopName:
+        link:
           type: string
-          description: Name or number of the document in WebDesktop, filled in by hand until the integration exists
-        webDesktopUrl:
-          type: string
-          description: Link to the document in WebDesktop
+          description: Link to the document, e.g. in the document register; filled in by hand until the integration exists
         uploadedBy: { type: string }
         uploadedAt: { type: string, format: date-time }
         archiveStatus:
@@ -1156,8 +1199,18 @@ components:
       type: object
       properties:
         description: { type: string, maxLength: 500 }
-        webDesktopName: { type: string, maxLength: 200 }
-        webDesktopUrl: { type: string, maxLength: 500, example: 'https://webdesktop.example.ee/documents/12345' }
+        link: { type: string, maxLength: 500, example: 'https://webdesktop.example.ee/documents/12345' }
+    PortalSettings:
+      type: object
+      required: [documentRegister]
+      properties:
+        documentRegister:
+          type: object
+          required: [type, name, connected]
+          properties:
+            type: { type: string, enum: [WEBDESKTOP] }
+            name: { type: string, example: WebDesktop }
+            connected: { type: boolean, description: False until the integration exists and is enabled }
 
     # ---------- audit ----------
     AuditEvent:

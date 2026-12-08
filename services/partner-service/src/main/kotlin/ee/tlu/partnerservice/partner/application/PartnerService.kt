@@ -78,7 +78,7 @@ class PartnerService(
             proposedWorkers = command.proposedWorkers.map {
                 ProposedWorker(
                     ids.newId(), PersonName(it.firstName, it.lastName), EmailAddress.of(it.email),
-                    it.workDescription?.trim()?.take(500), ValidityPeriod(it.validFrom, it.validUntil),
+                    it.workDescription?.trim()?.take(500), ValidityPeriod(it.validFrom, it.validUntil), it.suggestedRole,
                 )
             },
             privacyNoticeVersion = privacyNoticeVersion,

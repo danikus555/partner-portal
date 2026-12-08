@@ -1,23 +1,22 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { config } from '../config'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, describeError, unwrap, type Schemas } from '../api/client'
 import { useSession } from '../auth/AuthContext'
 import { ErrorBox, Field, Section, StatusBadge } from '../components/ui'
+import { roleLabel } from '../roles'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
 export function PartnerDetailPage() {
   const { partnerId = '' } = useParams()
   const session = useSession()
+  const navigate = useNavigate()
   const [partner, setPartner] = useState<Schemas['Partner']>()
   const [agreements, setAgreements] = useState<Schemas['Agreement'][]>([])
   const [error, setError] = useState<string>()
   const [contact, setContact] = useState({ firstName: '', lastName: '', email: '', phone: '' })
-  const [agreement, setAgreement] = useState({
-    agreementNumber: '', agreementType: 'SERVICE' as Schemas['AgreementType'], validFrom: today(), validUntil: '',
-    responsiblePersonId: session.user?.userId ?? '', documentReference: '',
-  })
+  const [agreement, setAgreement] = useState({ agreementType: 'SERVICE' as Schemas['AgreementType'], validFrom: today(), validUntil: '' })
 
   const load = useCallback(async () => {
     try {
@@ -33,13 +32,15 @@ export function PartnerDetailPage() {
     void load()
   }, [load])
 
-  async function act(action: () => Promise<unknown>) {
+  async function act<T>(action: () => Promise<T>): Promise<T | undefined> {
     setError(undefined)
     try {
-      await action()
+      const result = await action()
       await load()
+      return result
     } catch (e) {
       setError(describeError(e))
+      return undefined
     }
   }
 
@@ -60,9 +61,9 @@ export function PartnerDetailPage() {
     e.preventDefault()
     void act(async () =>
       unwrap(await api.POST('/api/v1/agreements', {
-        body: { ...agreement, partnerId, sourceSystem: 'PARTNER_PORTAL', documentReference: agreement.documentReference || undefined },
-      })),
-    )
+        body: { ...agreement, partnerId, sourceSystem: 'PARTNER_PORTAL' },
+      })).id,
+    ).then((id) => { if (id) navigate(`/staff/agreements/${id}`) })
   }
 
   if (!partner) return <ErrorBox message={error ?? undefined} />
@@ -106,9 +107,9 @@ export function PartnerDetailPage() {
         <Section title="People proposed by the partner">
           <p className="muted">Create an access request for them under an approved agreement.</p>
           <table>
-            <thead><tr><th>Name</th><th>E-mail</th><th>Work</th><th>Period</th></tr></thead>
+            <thead><tr><th>Name</th><th>E-mail</th><th>Suggested role</th><th>Work</th><th>Period</th></tr></thead>
             <tbody>{partner.proposedWorkers.map((w) => (
-              <tr key={w.id}><td>{w.firstName} {w.lastName}</td><td>{w.email}</td><td>{w.workDescription}</td><td>{w.validFrom} – {w.validUntil}</td></tr>
+              <tr key={w.id}><td>{w.firstName} {w.lastName}</td><td>{w.email}</td><td>{roleLabel(w.suggestedRole)}</td><td>{w.workDescription}</td><td>{w.validFrom} – {w.validUntil}</td></tr>
             ))}</tbody>
           </table>
         </Section>
@@ -132,7 +133,6 @@ export function PartnerDetailPage() {
         )}
         {isManager && partner.status === 'ACTIVE' && (
           <form className="inline-form" onSubmit={addAgreement}>
-            <Field label="Agreement number"><input value={agreement.agreementNumber} placeholder="WD-2026-145" onChange={(e) => setAgreement({ ...agreement, agreementNumber: e.target.value })} /></Field>
             <Field label="Type">
               <select value={agreement.agreementType} onChange={(e) => setAgreement({ ...agreement, agreementType: e.target.value as Schemas['AgreementType'] })}>
                 <option value="SERVICE">Service</option><option value="TEACHING">Teaching</option>
@@ -140,10 +140,9 @@ export function PartnerDetailPage() {
               </select>
             </Field>
             <Field label="From"><input type="date" value={agreement.validFrom} onChange={(e) => setAgreement({ ...agreement, validFrom: e.target.value })} /></Field>
-            <Field label="Until"><input type="date" value={agreement.validUntil} onChange={(e) => setAgreement({ ...agreement, validUntil: e.target.value })} /></Field>
-            <Field label={`${config.orgShortName} sponsor id`}><input value={agreement.responsiblePersonId} onChange={(e) => setAgreement({ ...agreement, responsiblePersonId: e.target.value })} /></Field>
-            <Field label="Document reference"><input value={agreement.documentReference} placeholder="WebDesktop link" onChange={(e) => setAgreement({ ...agreement, documentReference: e.target.value })} /></Field>
+            <Field label="Until"><input type="date" value={agreement.validUntil} required onChange={(e) => setAgreement({ ...agreement, validUntil: e.target.value })} /></Field>
             <button type="submit">Add agreement</button>
+            <p className="muted full-width">The agreement opens next: add the signed document and its number there.</p>
           </form>
         )}
       </Section>

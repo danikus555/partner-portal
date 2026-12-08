@@ -11,6 +11,7 @@ import ee.tlu.partnerservice.accountsync.domain.AccountSync
 import ee.tlu.partnerservice.accountsync.domain.AccountSyncStatus
 import ee.tlu.partnerservice.accountsync.domain.ReportedAccountStatus
 import ee.tlu.partnerservice.agreement.application.AgreementDocumentRepository
+import ee.tlu.partnerservice.agreement.application.DocumentArchive
 import ee.tlu.partnerservice.agreement.application.AgreementRepository
 import ee.tlu.partnerservice.agreement.domain.Agreement
 import ee.tlu.partnerservice.agreement.domain.AgreementDocument
@@ -157,4 +158,14 @@ class RecordingAudit : AuditTrail {
         entries += Entry(actor.id, action, aggregateId, details)
     }
     fun actions() = entries.map { it.action }
+}
+
+/** The document register: not connected unless a test connects it. */
+class FakeDocumentRegister(override var connected: Boolean = false, var accepts: Boolean = true) : DocumentArchive {
+    override val name = "WebDesktop"
+    val sent = mutableListOf<UUID>()
+    override fun send(document: AgreementDocument, content: ByteArray): Boolean {
+        if (accepts) sent += document.id
+        return accepts
+    }
 }

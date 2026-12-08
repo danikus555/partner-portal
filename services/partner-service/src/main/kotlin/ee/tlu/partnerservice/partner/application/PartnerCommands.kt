@@ -13,6 +13,7 @@ data class ProposedWorkerInput(
     val workDescription: String?,
     val validFrom: LocalDate,
     val validUntil: LocalDate,
+    val suggestedRole: ee.tlu.partnerservice.partner.domain.SuggestedRole? = null,
 ) {
     override fun toString() = "ProposedWorkerInput(***)"
 }
