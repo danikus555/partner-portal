@@ -38,6 +38,7 @@ class AgreementEntity(
     var approvedAt: Instant?,
     var approvedVersion: Long?,
     var terminationReason: String?,
+    var description: String? = null,
     @Version var version: Long? = null,
 )
 
@@ -69,6 +70,7 @@ class AgreementPersistenceAdapter(private val jpa: AgreementJpaRepository) : Agr
         target.apply {
             agreementNumber = agreement.agreementNumber
             documentReference = agreement.documentReference
+            description = agreement.description
             validFrom = agreement.period.validFrom
             validUntil = agreement.period.validUntil
             responsiblePersonId = agreement.responsiblePersonId
@@ -83,6 +85,6 @@ class AgreementPersistenceAdapter(private val jpa: AgreementJpaRepository) : Agr
 
     private fun AgreementEntity.toDomain() = Agreement.restore(
         id, partnerId, agreementNumber, sourceSystem, documentReference, type, ValidityPeriod(validFrom, validUntil),
-        responsiblePersonId, status, createdBy, createdAt, approvedBy, approvedAt, approvedVersion, terminationReason, version ?: 0,
+        responsiblePersonId, status, createdBy, createdAt, approvedBy, approvedAt, approvedVersion, terminationReason, version ?: 0, description,
     )
 }

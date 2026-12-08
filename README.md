@@ -31,6 +31,10 @@ docker compose up --build
 | `./logs/<service>/` | audit, activity and error log of the day ([docs/LOGGING.md](docs/LOGGING.md)) |
 
 Everything listens on 127.0.0.1 only, and the service APIs are not published at all (the UI proxies them).
+The first build takes a few minutes (Gradle and npm download their dependencies); both services are
+compiled in one shared Gradle run (`services/Dockerfile`) and later builds reuse the caches. The services
+need about 30–60 seconds to start; the UI starts when both report healthy.
+
 For development with the APIs and Swagger UI on 8080 and 8082:
 `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
 Before putting the portal on a server read [docs/SECURITY.md](docs/SECURITY.md) and run
@@ -55,9 +59,9 @@ other) → add an agreement (only type and dates; it gets a number like `AG-2026
 page set the real agreement number and document reference, approve it and upload the signed file under
 **Documents** (file, description and link in one row; *Send to WebDesktop* becomes active once the
 document register is connected) → add a person: typing a name or e-mail offers the contact persons and
-proposed people, and the role is preset from the agreement type (teaching: *Lecturer* with ÕIS and
-Moodle; cooperation: *Developer*, with a note such as simple account, machine-to-machine, read or
-read/write) → confirm the access → **Accounts** shows the account (e.g. `jaan.tamm@tlu.ee`) and the
+proposed people, and the role and access follow the agreement type (service or other: a named account
+only; cooperation: *Lecturer* or *Developer* with systems, a note such as simple account,
+machine-to-machine, read or read/write) → confirm the access → **Accounts** shows the account (e.g. `jaan.tamm@tlu.ee`) and the
 provisioning job. People not confirmed yet are listed under **Accounts → Waiting for confirmation**;
 an account exists only after the confirmation. **Audit** shows every decision. The *Colours* menu in
 the header switches between light and dark.
@@ -172,7 +176,8 @@ the partner, agreement termination, agreement documents, retention, and an appen
 | Registry code | Digits only, up to 10 (registrikood as shown on the registry); no check digit validation. |
 | National identifier | Required, with the issuing country. One country + code is one person: the same code with another first name is refused (`409 national-id-in-use`); a changed last name is accepted. Only the format is checked (Estonian: 11 digits, no check digit), so test codes such as `11111111111` work. Stored AES-256-GCM encrypted (for the later Virosoft lecturer registration), an HMAC for matching, and a masked form (`EE *******6526`) for display. The API never returns it in clear. |
 | Who approves | The partner manager does all confirmations (partners, agreements, people, access). Roles: public, manager, auditor. |
-| Roles of a person | Partner, plus Lecturer (teaching agreements only) or Developer (cooperation agreements only). Preset from the agreement type; the manager can untick. |
+| Agreement types | SERVICE (electrical work, cleaning, a café…), COOPERATION (teaching and development: lectures, building a system) and OTHER, each with a work description. Chosen at registration by the company or the manager and prefilled into the agreement. |
+| Roles of a person | Partner, plus Lecturer or Developer under a COOPERATION agreement only. SERVICE and OTHER give a named account without roles or systems. |
 | Extra access | When adding a person the manager can ask for additional roles, rights or access in other systems (ÕIS, Moodle, other + free text). Stored with the access request; not sent to the account service yet. |
 | Agreement number | Not needed to create an agreement: the portal numbers it `AG-<year>-<nnn>` per partner; the manager replaces it with the signed agreement's number (and document reference) on the agreement page. |
 | Activation time | 05:00 on the start date; closing 23:59 on the end date. |
@@ -314,7 +319,7 @@ An ordered account has no password until a partner manager issues one:
    `forceChangePasswordNextSignIn`) once those adapters exist.
 
 The roles and access a person can get depend on the agreement type. A SERVICE agreement gives the partner
-relationship and a named account only. TEACHING and COOPERATION offer Lecturer or Developer, with access to other
+relationship and a named account only, and so does OTHER. COOPERATION (teaching or development) offers Lecturer or Developer, with access to other
 systems. A Developer also ticks the TEST and/or LIVE environment and chooses a personal named account or a service
 (machine-to-machine) account. A service account is one account per environment:
 `moodle.test.virosoft@tlu.ee` for TEST and `moodle.virosoft@tlu.ee` for LIVE.
@@ -337,7 +342,7 @@ The partner service, account service and UI hold no organisation in code. TLÜ i
 Another organisation replaces the `branding/` folder and these `.env` lines; nothing is rebuilt.
 
 **Named or service account.** When a partner employee is added to an agreement (partner service,
-teaching, cooperation, developer or other work), the manager chooses a *named account*
+cooperation or other work), the manager chooses a *named account*
 (`name.surname@tlu.ee`) or a *service account for a system* (ÕIS, Moodle, Virosoft or another slug).
 A service account is its own account in the account service, named from the TEST or LIVE template,
 e.g. `moodle.test.virosoft@tlu.ee`; the person stays the responsible user and the account follows the
@@ -411,7 +416,7 @@ Directory writes go behind the account service's `DirectoryGateway` port; add an
   manager changes or confirms anything, every decision is in the audit trail with who and when. Only
   the `account-writer` role may change accounts.
 * **Input validation**: bean validation generated from the OpenAPI schemas plus domain invariants
-  (registry code format, personal code format, one code per person, date ranges, LECTURER only on TEACHING and
+  (registry code format, personal code format, one code per person, date ranges, LECTURER and
   DEVELOPER only on COOPERATION agreements, document links must be http(s)).
 * **File uploads**: type detected from the content (PDF, DOCX, PNG, JPEG), the name must match,
   file names reduced to a safe base name, size limit, SHA-256 stored, downloads as attachments with

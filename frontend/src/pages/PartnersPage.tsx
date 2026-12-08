@@ -5,6 +5,7 @@ import { useSession } from '../auth/AuthContext'
 import { ErrorBox, Field, Section, StatusBadge } from '../components/ui'
 import { isValidRegistryCode } from '../validation'
 import { t } from '../i18n'
+import { WorkTypeFields } from '../components/WorkTypeFields'
 
 export function PartnersPage() {
   const session = useSession()
@@ -13,7 +14,7 @@ export function PartnersPage() {
   const [status, setStatus] = useState<Schemas['PartnerStatus'] | ''>('')
   const [page, setPage] = useState<Schemas['PartnerPage']>()
   const [error, setError] = useState<string>()
-  const [form, setForm] = useState({ registryCode: '', name: '', tluOwnerId: session.user?.userId ?? '' })
+  const [form, setForm] = useState({ registryCode: '', name: '', tluOwnerId: session.user?.userId ?? '', agreementType: 'SERVICE' as Schemas['AgreementType'], workDescription: '' })
   const [notice, setNotice] = useState<string>()
 
   const load = useCallback(async () => {
@@ -33,7 +34,8 @@ export function PartnersPage() {
     if (!isValidRegistryCode(form.registryCode)) return setError(t('Registry code must be a number of up to 10 digits.'))
     try {
       const result = await api.POST('/api/v1/partners', {
-        body: { organization: { type: 'LEGAL_ENTITY', registryCode: form.registryCode, name: form.name }, tluOwnerId: form.tluOwnerId },
+        body: { organization: { type: 'LEGAL_ENTITY', registryCode: form.registryCode, name: form.name }, tluOwnerId: form.tluOwnerId,
+          agreementType: form.agreementType, workDescription: form.workDescription.trim() || undefined },
       })
       const partner = unwrap(result)
       if (result.response.status === 200) setNotice(`${partner.organization.name} is already registered; opening it.`)
@@ -50,6 +52,8 @@ export function PartnersPage() {
           <form className="inline-form" onSubmit={register}>
             <Field label={t('Registry code')}><input value={form.registryCode} inputMode="numeric" maxLength={10} onChange={(e) => setForm({ ...form, registryCode: e.target.value.trim() })} /></Field>
             <Field label={t('Company name')}><input value={form.name} maxLength={200} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <WorkTypeFields type={form.agreementType} description={form.workDescription}
+              onChange={(agreementType, workDescription) => setForm({ ...form, agreementType, workDescription })} />
             <Field label={t('{org} owner id')}><input value={form.tluOwnerId} maxLength={64} onChange={(e) => setForm({ ...form, tluOwnerId: e.target.value })} /></Field>
             <button type="submit">{t('Register')}</button>
           </form>

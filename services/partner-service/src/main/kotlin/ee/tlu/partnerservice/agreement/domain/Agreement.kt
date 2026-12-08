@@ -10,7 +10,12 @@ import java.util.UUID
 
 enum class AgreementStatus { PENDING_APPROVAL, APPROVED, EXPIRED, TERMINATED }
 
-enum class AgreementType { SERVICE, TEACHING, COOPERATION, OTHER }
+/**
+ * SERVICE: work such as electricity, cleaning or a café (a named account at most, no roles or systems).
+ * COOPERATION: teaching and development (lectures, a system), with Lecturer or Developer roles and systems.
+ * OTHER: anything else, described in the agreement's description.
+ */
+enum class AgreementType { SERVICE, COOPERATION, OTHER }
 
 enum class SourceSystem { PARTNER_PORTAL, WEBDESKTOP }
 
@@ -40,7 +45,10 @@ class Agreement private constructor(
     approvedVersion: Long?,
     terminationReason: String?,
     val version: Long,
+    description: String? = null,
 ) {
+    /** What the work is, e.g. "Lectures of mathematics", "Cleaning of the Mare building". */
+    var description = description?.trim()?.ifEmpty { null }; private set
     var agreementNumber = agreementNumber; private set
     var documentReference = documentReference; private set
     var period = period; private set
@@ -78,12 +86,13 @@ class Agreement private constructor(
     }
 
     /** Changes details. Moving the end date of an approved agreement is a renewal or a shortening. */
-    fun change(newUntil: LocalDate?, newResponsible: String?, newDocumentReference: String?): ValidityChange? {
+    fun change(newUntil: LocalDate?, newResponsible: String?, newDocumentReference: String?, newDescription: String? = null): ValidityChange? {
         rule(status == AgreementStatus.PENDING_APPROVAL || status == AgreementStatus.APPROVED, "AGREEMENT_CLOSED") {
             "A ${status.name.lowercase()} agreement cannot be changed"
         }
         newResponsible?.let { responsiblePersonId = it }
         newDocumentReference?.let { documentReference = it }
+        newDescription?.let { description = it.trim().ifEmpty { null } }
         if (newUntil == null || newUntil == period.validUntil) return null
         val previous = period.validUntil
         period = period.withUntil(newUntil)
@@ -115,19 +124,20 @@ class Agreement private constructor(
         fun create(
             id: UUID, partnerId: UUID, agreementNumber: String, sourceSystem: SourceSystem, documentReference: String?,
             type: AgreementType, period: ValidityPeriod, responsiblePersonId: String, actor: Actor, now: Instant,
+            description: String? = null,
         ) = Agreement(
             id, partnerId, agreementNumber.trim(), sourceSystem, documentReference?.trim()?.ifEmpty { null }, type, period,
-            responsiblePersonId, AgreementStatus.PENDING_APPROVAL, actor.id, now, null, null, null, null, 0,
+            responsiblePersonId, AgreementStatus.PENDING_APPROVAL, actor.id, now, null, null, null, null, 0, description,
         )
 
         fun restore(
             id: UUID, partnerId: UUID, agreementNumber: String, sourceSystem: SourceSystem, documentReference: String?,
             type: AgreementType, period: ValidityPeriod, responsiblePersonId: String, status: AgreementStatus,
             createdBy: String, createdAt: Instant, approvedBy: String?, approvedAt: Instant?, approvedVersion: Long?,
-            terminationReason: String?, version: Long,
+            terminationReason: String?, version: Long, description: String? = null,
         ) = Agreement(
             id, partnerId, agreementNumber, sourceSystem, documentReference, type, period, responsiblePersonId, status,
-            createdBy, createdAt, approvedBy, approvedAt, approvedVersion, terminationReason, version,
+            createdBy, createdAt, approvedBy, approvedAt, approvedVersion, terminationReason, version, description,
         )
     }
 }

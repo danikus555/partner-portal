@@ -29,6 +29,7 @@ class AgreementController(private val agreements: AgreementService, private val 
             CreateAgreementCommand(
                 r.partnerId, r.agreementNumber, SourceSystem.valueOf((r.sourceSystem ?: SourceSystemDto.PARTNER_PORTAL).value),
                 r.documentReference, AgreementType.valueOf(r.agreementType.value), r.validFrom, r.validUntil, r.responsiblePersonId,
+                r.description,
             ),
             actor.get(),
         )
@@ -39,7 +40,7 @@ class AgreementController(private val agreements: AgreementService, private val 
 
     override fun updateAgreement(agreementId: UUID, updateAgreementRequestDto: UpdateAgreementRequestDto): ResponseEntity<AgreementDto> {
         val r = updateAgreementRequestDto
-        val command = UpdateAgreementCommand(r.validUntil, r.responsiblePersonId, r.documentReference, r.expectedVersion, r.agreementNumber)
+        val command = UpdateAgreementCommand(r.validUntil, r.responsiblePersonId, r.documentReference, r.expectedVersion, r.agreementNumber, r.description)
         return ResponseEntity.ok(agreements.update(agreementId, command, actor.get()).toDto())
     }
 
@@ -65,6 +66,7 @@ internal fun Agreement.toDto() = AgreementDto(
     createdAt = createdAt.toOffset(),
     version = version,
     documentReference = documentReference,
+    description = description,
     approvedBy = approvedBy,
     approvedAt = approvedAt?.toOffset(),
     approvedVersion = approvedVersion,

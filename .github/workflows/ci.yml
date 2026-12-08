@@ -39,3 +39,13 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  images:
+    # builds the Docker images exactly as `docker compose up --build` does, so a broken image fails here
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the images
+        run: |
+          cp .env.example .env
+          docker compose build

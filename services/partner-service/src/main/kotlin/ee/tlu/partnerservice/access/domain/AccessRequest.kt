@@ -23,9 +23,9 @@ data class AgreementTerms(
     val agreementId: UUID,
     val partnerId: UUID,
     val approved: Boolean,
-    val teaching: Boolean,
+    /** A COOPERATION agreement (teaching or development): Lecturer or Developer roles and systems may be given. */
+    val allowsRoles: Boolean,
     val period: ValidityPeriod,
-    val cooperation: Boolean = false,
 )
 
 /** Person data as submitted with the request. Kept until the retention period ends. */
@@ -196,8 +196,8 @@ class AccessRequest private constructor(
 
         /**
          * What a person may get under each kind of agreement:
-         * SERVICE: the partner relationship only, no functional role and no access to other systems.
-         * TEACHING or COOPERATION: Lecturer or Developer, with access to other systems.
+         * SERVICE or OTHER: the partner relationship only, no functional role and no access to other systems.
+         * COOPERATION (teaching or development): Lecturer or Developer, with access to other systems.
          * A developer names the TEST/LIVE environments, and may get a service (machine-to-machine) account instead of a named one.
          */
         private fun checkRoleAndAccess(
@@ -205,11 +205,11 @@ class AccessRequest private constructor(
             serviceSystem: String?, serviceEnvironment: SystemEnvironment?,
         ) {
             val developer = AffiliationType.DEVELOPER in affiliations
-            if (!terms.teaching && !terms.cooperation) {
+            if (!terms.allowsRoles) {
                 if ((affiliations - AffiliationType.PARTNER).isNotEmpty()) {
-                    throw InvalidInputException("affiliations", "A SERVICE agreement gives no Lecturer or Developer role")
+                    throw InvalidInputException("affiliations", "Only a COOPERATION agreement gives a Lecturer or Developer role")
                 }
-                if (access.isRequested) throw InvalidInputException("additionalAccess", "A SERVICE agreement needs no access to other systems")
+                if (access.isRequested) throw InvalidInputException("additionalAccess", "Only a COOPERATION agreement gives access to other systems")
             }
             if (!serviceSystem.isNullOrBlank() && !developer) {
                 throw InvalidInputException("serviceSystem", "A service account is only for a Developer")

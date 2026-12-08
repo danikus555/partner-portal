@@ -3,8 +3,10 @@
 FROM node:22-alpine AS build
 WORKDIR /workspace/frontend
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --prefer-offline
 COPY api/ /workspace/api/
+# the translation check in the type build reads branding/i18n
+COPY branding/ /workspace/branding/
 COPY frontend/ ./
 RUN npm run build
 

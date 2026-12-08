@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { agreementTypeLabel } from '../components/WorkTypeFields'
 import { Link, useParams } from 'react-router-dom'
 import { api, describeError, unwrap, type Schemas } from '../api/client'
 import { useSession } from '../auth/AuthContext'
@@ -139,7 +140,7 @@ export function AgreementPage() {
   const [partner, setPartner] = useState<Schemas['Partner']>()
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
-  const [changes, setChanges] = useState({ agreementNumber: '', documentReference: '', validUntil: '' })
+  const [changes, setChanges] = useState({ agreementNumber: '', documentReference: '', validUntil: '', description: '' })
   const [person, setPerson] = useState<Person>(emptyPerson('OTHER'))
 
   const load = useCallback(async () => {
@@ -150,7 +151,7 @@ export function AgreementPage() {
         if (old?.agreementType !== a.agreementType) setPerson(emptyPerson(a.agreementType))
         return a
       })
-      setChanges({ agreementNumber: a.agreementNumber, documentReference: a.documentReference ?? '', validUntil: a.validUntil })
+      setChanges({ agreementNumber: a.agreementNumber, documentReference: a.documentReference ?? '', validUntil: a.validUntil, description: a.description ?? '' })
       setRequests(unwrap(await api.GET('/api/v1/agreements/{agreementId}/access-requests', path)))
       setPartner(unwrap(await api.GET('/api/v1/partners/{partnerId}', { params: { path: { partnerId: a.partnerId } } })))
     } catch (e) {
@@ -183,6 +184,7 @@ export function AgreementPage() {
       agreementNumber: changes.agreementNumber.trim() !== agreement.agreementNumber ? changes.agreementNumber.trim() : undefined,
       documentReference: changes.documentReference.trim() !== (agreement.documentReference ?? '') ? changes.documentReference.trim() : undefined,
       validUntil: changes.validUntil !== agreement.validUntil ? changes.validUntil : undefined,
+      description: changes.description.trim() !== (agreement.description ?? '') ? changes.description.trim() : undefined,
       expectedVersion: agreement.version,
     }
     void act(async () => unwrap(await api.PATCH('/api/v1/agreements/{agreementId}', { ...path, body })),
@@ -250,7 +252,8 @@ export function AgreementPage() {
         </>}>
         <dl className="facts">
           <dt>{t('Partner')}</dt><dd>{partner && <Link to={`/staff/partners/${partner.id}`}>{partner.organization.name}</Link>}</dd>
-          <dt>{t('Type')}</dt><dd>{t(agreement.agreementType)}</dd>
+          <dt>{t('Type')}</dt><dd>{agreementTypeLabel(agreement.agreementType)}</dd>
+          {agreement.description && (<><dt>{t('Work')}</dt><dd>{agreement.description}</dd></>)}
           <dt>{t('Valid')}</dt><dd>{agreement.validFrom} – {agreement.validUntil}</dd>
           <dt>{t('Status')}</dt><dd><StatusBadge status={agreement.status} /></dd>
           <dt>{t('{org} sponsor')}</dt><dd>{agreement.responsiblePersonId}</dd>
@@ -275,6 +278,9 @@ export function AgreementPage() {
               </Field>
               <div className="form-actions"><button type="submit" className="secondary">{t('Save details')}</button></div>
             </div>
+            <Field label={t('Work description')} hint={t('What the work is, e.g. lectures of mathematics or cleaning')}>
+              <input value={changes.description} maxLength={500} onChange={(e) => setChanges({ ...changes, description: e.target.value })} />
+            </Field>
           </form>
         )}
         {notice && <p className="notice">{notice}</p>}
@@ -292,7 +298,7 @@ export function AgreementPage() {
           <>
             <h3>{t('Add a person who does the work')}</h3>
             <p className="muted">
-              {t('The person works under this agreement ({type}).', { type: t(agreement.agreementType).toLowerCase() })}
+              {t('The person works under this agreement ({type}).', { type: agreementTypeLabel(agreement.agreementType).toLowerCase() })}
               {people.length > 0 && <> {t('Start typing a name or e-mail to fill in a contact person or a person the partner proposed.')}</>}
             </p>
             <form onSubmit={addPerson} aria-label={t('Add a person')}>
@@ -325,7 +331,7 @@ export function AgreementPage() {
                 <Field label={t('Until')}><input type="date" value={person.validUntil} required min={agreement.validFrom} max={agreement.validUntil} onChange={(e) => setPerson({ ...person, validUntil: e.target.value })} /></Field>
               </div>
               {preset.roles.length === 0 ? (
-                <p className="muted">{t('A service agreement gives a named account ({example}) without a role or access to other systems.', { example: namedExample || t('name.surname') })}</p>
+                <p className="muted">{t('This agreement gives a named account ({example}) without a role or access to other systems.', { example: namedExample || t('name.surname') })}</p>
               ) : (
                 <fieldset className="extra-access">
                   <legend>{t('Role and access')}</legend>

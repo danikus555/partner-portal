@@ -42,7 +42,7 @@ class PartnerPortalApiIT : IntegrationTestBase() {
             "contactPersons":[{"firstName":"Mari","lastName":"Kask","email":"mari@matemaatika.ee"}]}"""
     }.andExpect { status { isCreated() } }.body()["id"].asString()
 
-    private fun approvedAgreement(partnerId: String, number: String, type: String = "TEACHING"): String {
+    private fun approvedAgreement(partnerId: String, number: String, type: String = "COOPERATION"): String {
         val id = mvc.post("/api/v1/agreements") {
             with(manager)
             contentType = MediaType.APPLICATION_JSON
@@ -342,6 +342,7 @@ class PartnerPortalApiIT : IntegrationTestBase() {
             contentType = MediaType.APPLICATION_JSON
             content = """{"organization":{"registryCode":"10111114","name":"BestElectric OÜ"},
                 "contactPerson":{"firstName":"Jaan","lastName":"Tamm","email":"jaan@bestelectric.ee"},
+                "agreementType":"SERVICE","workDescription":"Electrical work in the Mare building",
                 "proposedWorkers":[{"firstName":"Peeter","lastName":"Puu","email":"peeter@bestelectric.ee","validFrom":"2027-01-01","validUntil":"2027-03-31"}],
                 "privacyNoticeAccepted":true}"""
         }.andExpect {
@@ -350,7 +351,32 @@ class PartnerPortalApiIT : IntegrationTestBase() {
             content { string(not(containsString("jaan"))) }
         }
         mvc.get("/api/v1/partners?status=PENDING_APPROVAL") { with(manager) }
-            .andExpect { jsonPath("$.items[?(@.organization.registryCode == '10111114')].proposedWorkers.length()") { value(1) } }
+            .andExpect {
+                jsonPath("$.items[?(@.organization.registryCode == '10111114')].proposedWorkers.length()") { value(1) }
+                jsonPath("$.items[?(@.organization.registryCode == '10111114')].agreementType") { value("SERVICE") }
+                jsonPath("$.items[?(@.organization.registryCode == '10111114')].workDescription") { value("Electrical work in the Mare building") }
+            }
+    }
+
+    @Test
+    fun `an agreement says what the work is, and TEACHING is no longer a type`() {
+        val partnerId = registerPartner("10000007")
+        val id = mvc.post("/api/v1/agreements") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"partnerId":"$partnerId","agreementType":"COOPERATION","description":"Lectures of mathematics",
+                "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(6)}"}"""
+        }.andExpect { status { isCreated() }; jsonPath("$.description") { value("Lectures of mathematics") } }.body()["id"].asString()
+        mvc.patch("/api/v1/agreements/$id") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"description":"Lectures of mathematics and physics"}"""
+        }.andExpect { status { isOk() }; jsonPath("$.description") { value("Lectures of mathematics and physics") } }
+        mvc.post("/api/v1/agreements") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"partnerId":"$partnerId","agreementType":"TEACHING","validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(6)}"}"""
+        }.andExpect { status { isBadRequest() } }
     }
 
     @Test

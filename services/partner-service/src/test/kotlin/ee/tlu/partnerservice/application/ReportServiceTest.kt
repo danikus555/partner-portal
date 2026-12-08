@@ -36,7 +36,7 @@ class ReportServiceTest {
     private fun setUp() {
         val partner = world.partners.register(RegisterPartnerCommand("12345678", "Coca-Cola OÜ", "TLU-1001", emptyList()), Fixtures.MANAGER).partner
         val agreement = world.agreements.create(
-            CreateAgreementCommand(partner.id, "TLU-1", SourceSystem.PARTNER_PORTAL, null, AgreementType.TEACHING,
+            CreateAgreementCommand(partner.id, "TLU-1", SourceSystem.PARTNER_PORTAL, null, AgreementType.COOPERATION,
                 LocalDate.of(2026, 12, 1), LocalDate.of(2027, 6, 30), "TLU-1001"),
             Fixtures.MANAGER,
         )
