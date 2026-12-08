@@ -86,7 +86,7 @@ logging:
 
 portal:
   time-zone: Europe/Tallinn
-  org-name: ${ORG_NAME:Tallinn University}
+  org-name: ${ORG_NAME:Partner portal}
   security:
     roles-claim: ${OIDC_ROLES_CLAIM:realm_access.roles}
     user-id-claim: ${OIDC_USER_ID_CLAIM:preferred_username}

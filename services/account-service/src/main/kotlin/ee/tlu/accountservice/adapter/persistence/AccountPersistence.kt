@@ -48,6 +48,7 @@ class AccountEntity(
     var firstName: String,
     var lastName: String,
     var accountName: String?,
+    var serviceSystem: String? = null,
     @Enumerated(EnumType.STRING) var status: AccountStatus,
     var statusSince: LocalDate,
     var stateVersion: Long,
@@ -99,7 +100,7 @@ class AccountPersistenceAdapter(private val jpa: AccountJpaRepository, private v
     override fun save(account: Account): Account {
         val entity = jpa.findById(account.id).orElseGet {
             AccountEntity(
-                account.id, account.source, account.sourcePersonId, "", "", null, account.status, account.statusSince,
+                account.id, account.source, account.sourcePersonId, "", "", null, null, account.status, account.statusSince,
                 account.stateVersion, "[]", "", "", account.createdAt,
             )
         }
@@ -107,6 +108,7 @@ class AccountPersistenceAdapter(private val jpa: AccountJpaRepository, private v
             firstName = account.firstName
             lastName = account.lastName
             accountName = account.accountName
+            serviceSystem = account.serviceSystem
             status = account.status
             statusSince = account.statusSince
             stateVersion = account.stateVersion
@@ -122,7 +124,7 @@ class AccountPersistenceAdapter(private val jpa: AccountJpaRepository, private v
     }
 
     private fun AccountEntity.toDomain() = Account.restore(
-        id, source, sourcePersonId, firstName, lastName, accountName, status, statusSince, stateVersion,
+        id, source, sourcePersonId, firstName, lastName, accountName, serviceSystem, status, statusSince, stateVersion,
         json.readValue<List<RelationshipJson>>(relationships).map {
             Relationship(it.relationshipId, it.roles.map(AccountRole::valueOf).toSet(), it.entitlements.toSet(), it.validFrom, it.validUntil)
         },

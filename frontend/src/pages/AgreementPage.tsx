@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { config } from '../config'
 import { Link, useParams } from 'react-router-dom'
 import { api, describeError, unwrap, type Schemas } from '../api/client'
 import { useSession } from '../auth/AuthContext'
@@ -8,16 +7,27 @@ import { AccessRequestTable } from './AccessRequestTable'
 import { isValidNationalId } from '../validation'
 import { DocumentsSection } from './DocumentsSection'
 import { presetFor, roleLabel, SYSTEMS, type ExternalSystem } from '../roles'
+import { t } from '../i18n'
+import { config, parseServiceSystems } from '../config'
 
-type Person = typeof BLANK & { role: boolean; extraAccess: boolean; systems: ExternalSystem[] }
+const SERVICE_SYSTEMS = parseServiceSystems(config.serviceSystems)
+const OTHER_SYSTEM = '__other'
+
+type Person = typeof BLANK & { role: boolean; extraAccess: boolean; systems: ExternalSystem[]; account: 'NAMED' | 'SERVICE' }
 const BLANK = {
   firstName: '', lastName: '', email: '', nationalIdCountry: 'EE', nationalId: '', entitlements: '', validFrom: '', validUntil: '',
-  otherSystems: '', comment: '',
+  otherSystems: '', comment: '', serviceSystem: SERVICE_SYSTEMS[0]?.value ?? OTHER_SYSTEM, serviceSystemOther: '',
 }
 /** A new person starts with the role and systems that fit the agreement type. */
 const emptyPerson = (type: Schemas['AgreementType']): Person => {
   const preset = presetFor(type)
-  return { ...BLANK, role: !!preset.role, extraAccess: preset.extraAccess, systems: [...preset.systems] }
+  return { ...BLANK, role: !!preset.role, extraAccess: preset.extraAccess, systems: [...preset.systems], account: 'NAMED' }
+}
+
+/** The account name the account service would give, e.g. "{system}.test.partner@tlu.ee" -> "moodle.test.partner@tlu.ee". Only a hint. */
+export function accountExample(template: string, values: Record<string, string>): string {
+  if (!template) return ''
+  return template.replace(/\{(\w+)\}/g, (m, k: string) => (values[k] ?? m)).toLowerCase().replace(/\s+/g, '')
 }
 
 /** Someone the portal already knows for this partner: a contact person or a person the partner proposed. */
@@ -26,7 +36,7 @@ export interface KnownPerson { firstName: string; lastName: string; email: strin
 export function knownPeople(partner?: Schemas['Partner']): KnownPerson[] {
   if (!partner) return []
   const people: KnownPerson[] = [
-    ...partner.proposedWorkers.map((w) => ({ ...w, source: w.suggestedRole ? `proposed as ${roleLabel(w.suggestedRole).toLowerCase()}` : 'proposed by the partner' })),
+    ...partner.proposedWorkers.map((w) => ({ ...w, source: w.suggestedRole ? t('proposed as {role}', { role: t(roleLabel(w.suggestedRole)).toLowerCase() }) : t('proposed by the partner') })),
     ...partner.contactPersons.map((c) => ({ firstName: c.firstName, lastName: c.lastName, email: c.email, source: 'contact person' })),
   ]
   const seen = new Set<string>()
@@ -88,7 +98,7 @@ export function AgreementPage() {
   }
 
   const path = { params: { path: { agreementId } } }
-  const approve = () => act(async () => unwrap(await api.POST('/api/v1/agreements/{agreementId}/approve', path)), 'Agreement approved.')
+  const approve = () => act(async () => unwrap(await api.POST('/api/v1/agreements/{agreementId}/approve', path)), t('Agreement approved.'))
   const saveChanges = (e: FormEvent) => {
     e.preventDefault()
     if (!agreement) return
@@ -99,11 +109,11 @@ export function AgreementPage() {
       expectedVersion: agreement.version,
     }
     void act(async () => unwrap(await api.PATCH('/api/v1/agreements/{agreementId}', { ...path, body })),
-      body.validUntil ? 'Saved. Access that ended with the agreement follows the new date.' : 'Saved.')
+      body.validUntil ? t('Saved. Access that ended with the agreement follows the new date.') : t('Saved.'))
   }
   const terminate = () => {
-    const reason = window.prompt('Reason for terminating the agreement')
-    if (reason) void act(async () => unwrap(await api.POST('/api/v1/agreements/{agreementId}/terminate', { ...path, body: { reason } })), 'Agreement terminated; its access is revoked.')
+    const reason = window.prompt(t('Reason for terminating the agreement'))
+    if (reason) void act(async () => unwrap(await api.POST('/api/v1/agreements/{agreementId}/terminate', { ...path, body: { reason } })), t('Agreement terminated; its access is revoked.'))
   }
   const fill = (p: KnownPerson) => {
     const preset = agreement ? presetFor(agreement.agreementType) : undefined
@@ -117,15 +127,22 @@ export function AgreementPage() {
   const suggestions = matchPeople(people, person).slice(0, 5)
 
   const nationalIdOk = isValidNationalId(person.nationalIdCountry, person.nationalId)
+  const serviceSystem = person.serviceSystem === OTHER_SYSTEM ? person.serviceSystemOther.trim().toLowerCase() : person.serviceSystem
+  const namedExample = accountExample(config.namedAccountTemplate, { firstName: person.firstName || t('name'), lastName: person.lastName || t('surname') })
+  const serviceExample = accountExample(config.serviceAccountTemplate, { system: serviceSystem || t('system') })
 
   const addPerson = (e: FormEvent) => {
     e.preventDefault()
     if (!nationalIdOk) {
-      setError(person.nationalIdCountry === 'EE' ? 'An Estonian personal code has 11 digits.' : 'Enter the national identifier and its 2-letter country code.')
+      setError(person.nationalIdCountry === 'EE' ? t('An Estonian personal code has 11 digits.') : t('Enter the national identifier and its 2-letter country code.'))
+      return
+    }
+    if (person.account === 'SERVICE' && !/^[a-z0-9-]{1,32}$/.test(serviceSystem)) {
+      setError(t('Give the system as 1-32 lowercase letters, digits or dashes, e.g. moodle.'))
       return
     }
     if (person.extraAccess && person.systems.includes('OTHER') && !person.otherSystems.trim()) {
-      setError('Name the other system.')
+      setError(t('Name the other system.'))
       return
     }
     void act(async () => {
@@ -145,12 +162,13 @@ export function AgreementPage() {
             otherSystems: person.systems.includes('OTHER') ? person.otherSystems.trim() : undefined,
             comment: person.comment.trim() || undefined,
           } : undefined,
+          serviceSystem: person.account === 'SERVICE' ? serviceSystem : undefined,
         },
       }))
       setPerson(emptyPerson(agreement!.agreementType))
       setNotice(created.status === 'MANUAL_REVIEW'
-        ? 'The person partly matches existing records. Resolve the identity before approval.'
-        : 'Access request created; confirm it below when ready.')
+        ? t('The person partly matches existing records. Resolve the identity before approval.')
+        : t('Access request created; confirm it below when ready.'))
     })
   }
 
@@ -161,37 +179,37 @@ export function AgreementPage() {
 
   return (
     <>
-      <Section title={`Agreement ${agreement.agreementNumber}`}
+      <Section title={t('Agreement {number}', { number: agreement.agreementNumber })}
         actions={<>
-          {agreement.status === 'PENDING_APPROVAL' && isManager && <button onClick={approve}>Approve</button>}
-          {open && isManager && <button className="secondary" onClick={terminate}>Terminate</button>}
+          {agreement.status === 'PENDING_APPROVAL' && isManager && <button onClick={approve}>{t('Approve')}</button>}
+          {open && isManager && <button className="secondary" onClick={terminate}>{t('Terminate')}</button>}
         </>}>
         <dl className="facts">
-          <dt>Partner</dt><dd>{partner && <Link to={`/staff/partners/${partner.id}`}>{partner.organization.name}</Link>}</dd>
-          <dt>Type</dt><dd>{agreement.agreementType}</dd>
-          <dt>Valid</dt><dd>{agreement.validFrom} – {agreement.validUntil}</dd>
-          <dt>Status</dt><dd><StatusBadge status={agreement.status} /></dd>
-          <dt>{config.orgShortName} sponsor</dt><dd>{agreement.responsiblePersonId}</dd>
-          <dt>Created</dt><dd>{agreement.createdBy}, {formatDate(agreement.createdAt)}</dd>
-          {agreement.approvedBy && (<><dt>Approved</dt><dd>{agreement.approvedBy}, {formatDate(agreement.approvedAt)} (version {agreement.approvedVersion})</dd></>)}
-          {agreement.documentReference && (<><dt>Document</dt><dd>{agreement.documentReference}</dd></>)}
-          {agreement.terminationReason && (<><dt>Termination reason</dt><dd>{agreement.terminationReason}</dd></>)}
+          <dt>{t('Partner')}</dt><dd>{partner && <Link to={`/staff/partners/${partner.id}`}>{partner.organization.name}</Link>}</dd>
+          <dt>{t('Type')}</dt><dd>{t(agreement.agreementType)}</dd>
+          <dt>{t('Valid')}</dt><dd>{agreement.validFrom} – {agreement.validUntil}</dd>
+          <dt>{t('Status')}</dt><dd><StatusBadge status={agreement.status} /></dd>
+          <dt>{t('{org} sponsor')}</dt><dd>{agreement.responsiblePersonId}</dd>
+          <dt>{t('Created')}</dt><dd>{agreement.createdBy}, {formatDate(agreement.createdAt)}</dd>
+          {agreement.approvedBy && (<><dt>{t('Approved')}</dt><dd>{agreement.approvedBy}, {formatDate(agreement.approvedAt)} ({t('version {n}', { n: agreement.approvedVersion })})</dd></>)}
+          {agreement.documentReference && (<><dt>{t('Document')}</dt><dd>{agreement.documentReference}</dd></>)}
+          {agreement.terminationReason && (<><dt>{t('Termination reason')}</dt><dd>{agreement.terminationReason}</dd></>)}
         </dl>
         {open && isManager && (
-          <form onSubmit={saveChanges} aria-label="Agreement details">
-            <h3>Agreement details</h3>
+          <form onSubmit={saveChanges} aria-label={t('Agreement details')}>
+            <h3>{t('Agreement details')}</h3>
             <div className="form-row">
-              <Field label="Agreement number" hint="Number on the signed agreement">
+              <Field label={t('Agreement number')} hint={t('Number on the signed agreement')}>
                 <input value={changes.agreementNumber} required maxLength={64} pattern="[A-Za-z0-9/._\-]+"
                   onChange={(e) => setChanges({ ...changes, agreementNumber: e.target.value })} />
               </Field>
-              <Field label="Document reference" hint="Optional, e.g. register number" className="grow">
+              <Field label={t('Document reference')} hint={t('Optional, e.g. register number')} className="grow">
                 <input value={changes.documentReference} maxLength={200} onChange={(e) => setChanges({ ...changes, documentReference: e.target.value })} />
               </Field>
-              <Field label="Valid until">
+              <Field label={t('Valid until')}>
                 <input type="date" value={changes.validUntil} required onChange={(e) => setChanges({ ...changes, validUntil: e.target.value })} />
               </Field>
-              <div className="form-actions"><button type="submit" className="secondary">Save details</button></div>
+              <div className="form-actions"><button type="submit" className="secondary">{t('Save details')}</button></div>
             </div>
           </form>
         )}
@@ -201,26 +219,26 @@ export function AgreementPage() {
 
       <DocumentsSection agreementId={agreementId} canUpload={isManager && open} onError={setError} />
 
-      <Section title="People and access">
+      <Section title={t('People and access')}>
         <AccessRequestTable requests={requests} onChanged={load} onError={setError} />
         {isManager && agreement.status === 'PENDING_APPROVAL' && (
-          <p className="muted">Approve the agreement above, then add the people (with their personal code) here.</p>
+          <p className="muted">{t('Approve the agreement above, then add the people (with their personal code) here.')}</p>
         )}
         {isManager && agreement.status === 'APPROVED' && (
           <>
-            <h3>Add a person who does the work</h3>
+            <h3>{t('Add a person who does the work')}</h3>
             <p className="muted">
-              The person works under this {agreement.agreementType.toLowerCase()} agreement.
-              {people.length > 0 && ' Start typing a name or e-mail to fill in a contact person or a person the partner proposed.'}
+              {t('The person works under this agreement ({type}).', { type: t(agreement.agreementType).toLowerCase() })}
+              {people.length > 0 && <> {t('Start typing a name or e-mail to fill in a contact person or a person the partner proposed.')}</>}
             </p>
-            <form onSubmit={addPerson} aria-label="Add a person">
+            <form onSubmit={addPerson} aria-label={t('Add a person')}>
               <div className="form-row">
-                <Field label="First name"><input value={person.firstName} required autoComplete="off" onChange={(e) => setPerson({ ...person, firstName: e.target.value })} /></Field>
-                <Field label="Last name"><input value={person.lastName} required autoComplete="off" onChange={(e) => setPerson({ ...person, lastName: e.target.value })} /></Field>
-                <Field label="E-mail" className="grow"><input type="email" value={person.email} required autoComplete="off" onChange={(e) => setPerson({ ...person, email: e.target.value })} /></Field>
+                <Field label={t('First name')}><input value={person.firstName} required autoComplete="off" onChange={(e) => setPerson({ ...person, firstName: e.target.value })} /></Field>
+                <Field label={t('Last name')}><input value={person.lastName} required autoComplete="off" onChange={(e) => setPerson({ ...person, lastName: e.target.value })} /></Field>
+                <Field label={t('E-mail')} className="grow"><input type="email" value={person.email} required autoComplete="off" onChange={(e) => setPerson({ ...person, email: e.target.value })} /></Field>
               </div>
               {suggestions.length > 0 && (
-                <ul className="suggestions" aria-label="Matching people">
+                <ul className="suggestions" aria-label={t('Matching people')}>
                   {suggestions.map((p) => (
                     <li key={p.email}>
                       <button type="button" className="link" onClick={() => fill(p)}>
@@ -231,57 +249,86 @@ export function AgreementPage() {
                 </ul>
               )}
               <div className="form-row">
-                <Field label="Country" hint="Issued the identifier">
+                <Field label={t('Country')} hint={t('Issued the identifier')}>
                   <input value={person.nationalIdCountry} maxLength={2} size={3} required autoComplete="off"
                     onChange={(e) => setPerson({ ...person, nationalIdCountry: e.target.value.trim().toUpperCase() })} />
                 </Field>
-                <Field label="Personal code" hint="Stored encrypted; shown masked">
+                <Field label={t('Personal code')} hint={t('Stored encrypted; shown masked')}>
                   <input value={person.nationalId} required autoComplete="off" aria-invalid={person.nationalId !== '' && !nationalIdOk}
                     onChange={(e) => setPerson({ ...person, nationalId: e.target.value.trim() })} />
                 </Field>
-                <Field label="From"><input type="date" value={person.validFrom} required min={agreement.validFrom} max={agreement.validUntil} onChange={(e) => setPerson({ ...person, validFrom: e.target.value })} /></Field>
-                <Field label="Until"><input type="date" value={person.validUntil} required min={agreement.validFrom} max={agreement.validUntil} onChange={(e) => setPerson({ ...person, validUntil: e.target.value })} /></Field>
+                <Field label={t('From')}><input type="date" value={person.validFrom} required min={agreement.validFrom} max={agreement.validUntil} onChange={(e) => setPerson({ ...person, validFrom: e.target.value })} /></Field>
+                <Field label={t('Until')}><input type="date" value={person.validUntil} required min={agreement.validFrom} max={agreement.validUntil} onChange={(e) => setPerson({ ...person, validUntil: e.target.value })} /></Field>
               </div>
               <fieldset className="extra-access">
-                <legend>Role and access</legend>
+                <legend>{t('Account')}</legend>
+                <div className="checkbox-row" role="radiogroup" aria-label={t('Account type')}>
+                  <label className="checkbox inline">
+                    <input type="radio" name="account" checked={person.account === 'NAMED'} onChange={() => setPerson({ ...person, account: 'NAMED' })} />
+                    <span>{t('Named account')}{namedExample && <small className="muted"> ({namedExample})</small>}</span>
+                  </label>
+                  <label className="checkbox inline">
+                    <input type="radio" name="account" checked={person.account === 'SERVICE'} onChange={() => setPerson({ ...person, account: 'SERVICE' })} />
+                    <span>{t('Service account for a system')}</span>
+                  </label>
+                </div>
+                {person.account === 'SERVICE' && (
+                  <div className="grid">
+                    <Field label={t('System')} hint={serviceExample ? t('Account name: {name}', { name: serviceExample }) : t('The person above is responsible for the account')}>
+                      <select value={person.serviceSystem} onChange={(e) => setPerson({ ...person, serviceSystem: e.target.value })}>
+                        {SERVICE_SYSTEMS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                        <option value={OTHER_SYSTEM}>{t('Other')}</option>
+                      </select>
+                    </Field>
+                    {person.serviceSystem === OTHER_SYSTEM && (
+                      <Field label={t('System name')} hint={t('Lowercase letters, digits or dashes, e.g. library')}>
+                        <input value={person.serviceSystemOther} maxLength={32} required pattern="[a-z0-9-]{1,32}"
+                          onChange={(e) => setPerson({ ...person, serviceSystemOther: e.target.value.trim().toLowerCase() })} />
+                      </Field>
+                    )}
+                  </div>
+                )}
+              </fieldset>
+              <fieldset className="extra-access">
+                <legend>{t('Role and access')}</legend>
                 {preset.role && (
                   <label className="checkbox">
                     <input type="checkbox" checked={person.role} onChange={(e) => setPerson({ ...person, role: e.target.checked })} />
-                    <span>{preset.role.label}</span>
+                    <span>{t(preset.role.label)}</span>
                   </label>
                 )}
                 <label className="checkbox">
                   <input type="checkbox" checked={person.extraAccess} onChange={(e) => setPerson({ ...person, extraAccess: e.target.checked })} />
-                  <span>Access to other systems</span>
+                  <span>{t('Access to other systems')}</span>
                 </label>
                 {person.extraAccess && (
                   <>
-                    <div className="checkbox-row" role="group" aria-label="Systems">
+                    <div className="checkbox-row" role="group" aria-label={t('Systems')}>
                       {SYSTEMS.map((sys) => (
                         <label key={sys.value} className="checkbox inline">
                           <input type="checkbox" checked={person.systems.includes(sys.value)} onChange={(e) => setPerson({
                             ...person,
                             systems: e.target.checked ? [...person.systems, sys.value] : person.systems.filter((v) => v !== sys.value),
                           })} />
-                          <span>{sys.label}</span>
+                          <span>{t(sys.label)}</span>
                         </label>
                       ))}
                     </div>
                     {person.systems.includes('OTHER') && (
-                      <Field label="Other system(s)">
+                      <Field label={t('Other system(s)')}>
                         <input value={person.otherSystems} maxLength={200} required onChange={(e) => setPerson({ ...person, otherSystems: e.target.value })} />
                       </Field>
                     )}
-                    <Field label="What is needed (optional)" hint={preset.commentHint}>
+                    <Field label={t('What is needed (optional)')} hint={t(preset.commentHint)}>
                       <textarea value={person.comment} maxLength={1000} rows={2} onChange={(e) => setPerson({ ...person, comment: e.target.value })} />
                     </Field>
                   </>
                 )}
-                <Field label="Portal entitlements (optional)" hint="Comma separated, e.g. APP-TEACHING-PORTAL">
+                <Field label={t('Portal entitlements (optional)')} hint={t('Comma separated, e.g. APP-TEACHING-PORTAL')}>
                   <input value={person.entitlements} onChange={(e) => setPerson({ ...person, entitlements: e.target.value })} />
                 </Field>
               </fieldset>
-              <div className="form-actions"><button type="submit">Request access</button></div>
+              <div className="form-actions"><button type="submit">{t('Request access')}</button></div>
             </form>
           </>
         )}

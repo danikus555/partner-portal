@@ -1,18 +1,19 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { config } from './config'
 import { App } from './App'
 import { PortalAuthProvider } from './auth/AuthContext'
 import { applyTheme, storedTheme } from './components/theme'
+import { I18nProvider } from './i18n'
 import './styles.css'
 
-document.title = `${config.orgShortName} partner portal`
 applyTheme(storedTheme())
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <PortalAuthProvider>
-      <App />
+      <I18nProvider>
+        <App />
+      </I18nProvider>
     </PortalAuthProvider>
   </StrictMode>,
 )

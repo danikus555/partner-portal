@@ -41,6 +41,11 @@ class ApplicationConfig(private val props: AccountProperties) {
     @Bean fun accountNameTemplate() = AccountNameTemplate(props.nameTemplate)
 
     @Bean
+    fun serviceAccountNameTemplate() = ee.tlu.accountservice.domain.ServiceAccountNameTemplate(
+        props.environment, props.serviceNameTemplate.test, props.serviceNameTemplate.live,
+    )
+
+    @Bean
     @ConditionalOnMissingBean
     fun directoryGateway(): DirectoryGateway = when (props.directory.target.uppercase()) {
         "LOGGING" -> LoggingDirectoryGateway()
@@ -59,9 +64,10 @@ class ApplicationConfig(private val props: AccountProperties) {
 
     @Bean
     fun accountService(
-        accounts: AccountRepository, jobs: ProvisioningJobRepository, names: AccountNameTemplate, time: AccountClock,
+        accounts: AccountRepository, jobs: ProvisioningJobRepository, names: AccountNameTemplate,
+        serviceNames: ee.tlu.accountservice.domain.ServiceAccountNameTemplate, time: AccountClock,
         clock: Clock, ids: IdGenerator, settings: LifecycleSettings,
-    ) = AccountService(accounts, jobs, names, time, clock, ids, settings)
+    ) = AccountService(accounts, jobs, names, serviceNames, time, clock, ids, settings)
 
     @Bean
     fun provisioningService(jobs: ProvisioningJobRepository, accounts: AccountRepository, directory: DirectoryGateway, clock: Clock) =

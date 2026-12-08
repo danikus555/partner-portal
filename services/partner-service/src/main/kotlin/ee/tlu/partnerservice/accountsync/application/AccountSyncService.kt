@@ -28,8 +28,16 @@ data class RelationshipItem(
     val validUntil: LocalDate,
 )
 
-/** Everything the account service receives about one person: names and relationships, no national id. */
-data class RelationshipSnapshot(val firstName: String, val lastName: String, val relationships: List<RelationshipItem>) {
+/**
+ * Everything the account service receives about one account: names and relationships, no national id.
+ * serviceSystem is set for a service account (named after the system, not the person).
+ */
+data class RelationshipSnapshot(
+    val firstName: String,
+    val lastName: String,
+    val relationships: List<RelationshipItem>,
+    val serviceSystem: String? = null,
+) {
     override fun toString() = "RelationshipSnapshot(relationships=${relationships.size})"
 }
 

@@ -1,18 +1,24 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { readFileSync, existsSync } from 'node:fs'
-import { resolve, basename } from 'node:path'
+import { readFileSync, existsSync, statSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
+
+const CONTENT_TYPES: Record<string, string> = {
+  '.svg': 'image/svg+xml', '.css': 'text/css', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json',
+}
 
 /** Local development: serve the repository's branding/ folder at /branding, as nginx does in Docker. */
 const branding = {
   name: 'branding',
   configureServer(server: { middlewares: { use: (path: string, fn: (req: { url?: string }, res: { setHeader: (k: string, v: string) => void; end: (b: Buffer) => void }, next: () => void) => void) => void } }) {
     server.middlewares.use('/branding', (req, res, next) => {
-      const file = resolve(__dirname, '../branding', basename(req.url ?? ''))
-      if (!existsSync(file)) return next()
-      if (file.endsWith('.svg')) res.setHeader('Content-Type', 'image/svg+xml')
-      if (file.endsWith('.css')) res.setHeader('Content-Type', 'text/css')
+      const root = resolve(__dirname, '../branding')
+      const file = resolve(root, '.' + decodeURIComponent((req.url ?? '').split('?')[0]))
+      // only files inside branding/ (also i18n/<lang>.json), never a path that climbs out of it
+      if (!file.startsWith(root + sep) || !existsSync(file) || statSync(file).isDirectory()) return next()
+      const type = CONTENT_TYPES[file.slice(file.lastIndexOf('.'))]
+      if (type) res.setHeader('Content-Type', type)
       res.end(readFileSync(file))
     })
   },

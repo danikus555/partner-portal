@@ -60,6 +60,7 @@ class Account private constructor(
     firstName: String,
     lastName: String,
     accountName: String?,
+    serviceSystem: String?,
     status: AccountStatus,
     statusSince: LocalDate,
     stateVersion: Long,
@@ -72,6 +73,9 @@ class Account private constructor(
     var firstName = firstName; private set
     var lastName = lastName; private set
     var accountName = accountName; private set
+    /** Set for a service account: the system it is for (e.g. "moodle"); null for a person's own account. */
+    var serviceSystem = serviceSystem; private set
+    val isServiceAccount get() = serviceSystem != null
     var status = status; private set
     var statusSince = statusSince; private set
     var stateVersion = stateVersion; private set
@@ -83,8 +87,11 @@ class Account private constructor(
     val displayName get() = "$firstName $lastName"
 
     /** Replaces this source's relationships. Returns false when [version] is older than what is stored. */
-    fun replaceRelationships(version: Long, first: String, last: String, items: List<Relationship>): Boolean {
+    fun replaceRelationships(version: Long, first: String, last: String, items: List<Relationship>, system: String? = null): Boolean {
         if (version <= stateVersion) return false
+        if (system != null && !SYSTEM.matches(system)) throw InvalidInputException("serviceSystem", "Lower-case letters, digits or '-', up to 32")
+        // the kind of account is fixed once it has a name
+        if (accountName != null && system != serviceSystem) throw InvalidInputException("serviceSystem", "The account kind cannot change")
         if (items.size > MAX_RELATIONSHIPS) throw InvalidInputException("relationships", "At most $MAX_RELATIONSHIPS relationships")
         if (items.map { it.relationshipId }.toSet().size != items.size) {
             throw InvalidInputException("relationships", "Relationship ids must be unique")
@@ -92,6 +99,7 @@ class Account private constructor(
         stateVersion = version
         firstName = first.trim()
         lastName = last.trim()
+        serviceSystem = system
         relationships = items.sortedBy { it.relationshipId }
         return true
     }
@@ -145,18 +153,19 @@ class Account private constructor(
         const val MAX_RELATIONSHIPS = 50
         const val DELETED = "DELETED"
         private val SOURCE_ID = Regex("^[A-Za-z0-9._-]{1,64}$")
+        private val SYSTEM = Regex("^[a-z0-9-]{1,32}$")
 
         fun open(id: UUID, source: SourceSystem, sourcePersonId: String, today: LocalDate, now: Instant): Account {
             if (!SOURCE_ID.matches(sourcePersonId)) throw InvalidInputException("sourcePersonId", "Invalid source person id")
-            return Account(id, source, sourcePersonId, "", "", null, AccountStatus.NONE, today, Long.MIN_VALUE, emptyList(), emptySet(), emptySet(), now, 0)
+            return Account(id, source, sourcePersonId, "", "", null, null, AccountStatus.NONE, today, Long.MIN_VALUE, emptyList(), emptySet(), emptySet(), now, 0)
         }
 
         fun restore(
             id: UUID, source: SourceSystem, sourcePersonId: String, firstName: String, lastName: String, accountName: String?,
-            status: AccountStatus, statusSince: LocalDate, stateVersion: Long, relationships: List<Relationship>,
+            serviceSystem: String?, status: AccountStatus, statusSince: LocalDate, stateVersion: Long, relationships: List<Relationship>,
             appliedRoles: Set<String>, appliedEntitlements: Set<String>, createdAt: Instant, version: Long,
         ) = Account(
-            id, source, sourcePersonId, firstName, lastName, accountName, status, statusSince, stateVersion, relationships,
+            id, source, sourcePersonId, firstName, lastName, accountName, serviceSystem, status, statusSince, stateVersion, relationships,
             appliedRoles, appliedEntitlements, createdAt, version,
         )
     }

@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Logo placeholder">
-  <!-- Placeholder. Replace with the organisation's own logo file (same name, or set ORG_LOGO). -->
-  <rect x="2" y="2" width="60" height="60" rx="12" fill="#1f3a5f"/>
-  <path d="M18 20h28v6H35v20h-6V26H18z" fill="#ffffff"/>
-</svg>

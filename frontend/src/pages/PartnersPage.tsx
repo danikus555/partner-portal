@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { config } from '../config'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, describeError, unwrap, type Schemas } from '../api/client'
 import { useSession } from '../auth/AuthContext'
 import { ErrorBox, Field, Section, StatusBadge } from '../components/ui'
 import { isValidRegistryCode } from '../validation'
+import { t } from '../i18n'
 
 export function PartnersPage() {
   const session = useSession()
@@ -30,7 +30,7 @@ export function PartnersPage() {
 
   async function register(e: FormEvent) {
     e.preventDefault()
-    if (!isValidRegistryCode(form.registryCode)) return setError('Registry code must be a number of up to 10 digits.')
+    if (!isValidRegistryCode(form.registryCode)) return setError(t('Registry code must be a number of up to 10 digits.'))
     try {
       const result = await api.POST('/api/v1/partners', {
         body: { organization: { type: 'LEGAL_ENTITY', registryCode: form.registryCode, name: form.name }, tluOwnerId: form.tluOwnerId },
@@ -46,41 +46,41 @@ export function PartnersPage() {
   return (
     <>
       {session.hasRole('PARTNER_MANAGER') && (
-        <Section title="Register a partner company">
+        <Section title={t('Register a partner company')}>
           <form className="inline-form" onSubmit={register}>
-            <Field label="Registry code"><input value={form.registryCode} inputMode="numeric" maxLength={10} onChange={(e) => setForm({ ...form, registryCode: e.target.value.trim() })} /></Field>
-            <Field label="Company name"><input value={form.name} maxLength={200} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Field label={`${config.orgShortName} owner id`}><input value={form.tluOwnerId} maxLength={64} onChange={(e) => setForm({ ...form, tluOwnerId: e.target.value })} /></Field>
-            <button type="submit">Register</button>
+            <Field label={t('Registry code')}><input value={form.registryCode} inputMode="numeric" maxLength={10} onChange={(e) => setForm({ ...form, registryCode: e.target.value.trim() })} /></Field>
+            <Field label={t('Company name')}><input value={form.name} maxLength={200} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <Field label={t('{org} owner id')}><input value={form.tluOwnerId} maxLength={64} onChange={(e) => setForm({ ...form, tluOwnerId: e.target.value })} /></Field>
+            <button type="submit">{t('Register')}</button>
           </form>
         </Section>
       )}
-      <Section title="Partners">
+      <Section title={t('Partners')}>
         <div className="inline-form">
-          <Field label="Search"><input value={q} placeholder="Name or registry code" onChange={(e) => setQ(e.target.value)} /></Field>
-          <Field label="Status">
+          <Field label={t('Search')}><input value={q} placeholder={t('Name or registry code')} onChange={(e) => setQ(e.target.value)} /></Field>
+          <Field label={t('Status')}>
             <select value={status} onChange={(e) => setStatus(e.target.value as Schemas['PartnerStatus'] | '')}>
-              <option value="">All</option>
-              <option value="PENDING_APPROVAL">Pending approval</option>
-              <option value="ACTIVE">Active</option>
-              <option value="REJECTED">Rejected</option>
+              <option value="">{t('All')}</option>
+              <option value="PENDING_APPROVAL">{t('Pending approval')}</option>
+              <option value="ACTIVE">{t('Active')}</option>
+              <option value="REJECTED">{t('Rejected')}</option>
             </select>
           </Field>
         </div>
         {notice && <p className="muted">{notice}</p>}
         <ErrorBox message={error} />
         <table>
-          <thead><tr><th>Company</th><th>Registry code</th><th>Source</th><th>Status</th></tr></thead>
+          <thead><tr><th>{t('Company')}</th><th>{t('Registry code')}</th><th>{t('Source')}</th><th>{t('Status')}</th></tr></thead>
           <tbody>
             {page?.items.map((p) => (
               <tr key={p.id}>
                 <td><Link to={`/staff/partners/${p.id}`}>{p.organization.name}</Link></td>
                 <td>{p.organization.registryCode}</td>
-                <td>{p.source === 'SELF_REGISTRATION' ? 'Self-registered' : `${config.orgShortName} staff`}</td>
+                <td>{p.source === 'SELF_REGISTRATION' ? t('Self-registered') : t('{org} staff')}</td>
                 <td><StatusBadge status={p.status} /></td>
               </tr>
             ))}
-            {page?.items.length === 0 && <tr><td colSpan={4} className="muted">No partners found.</td></tr>}
+            {page?.items.length === 0 && <tr><td colSpan={4} className="muted">{t('No partners found.')}</td></tr>}
           </tbody>
         </table>
       </Section>

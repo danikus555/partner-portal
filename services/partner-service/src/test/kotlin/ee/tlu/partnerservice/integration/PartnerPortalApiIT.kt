@@ -226,6 +226,36 @@ class PartnerPortalApiIT : IntegrationTestBase() {
     }
 
     @Test
+    fun `a service account for a system is requested, synced and shown on the request`() {
+        val agreementId = approvedAgreement(registerPartner("12345633"), "WD-2026-430")
+        val request = mvc.post("/api/v1/access-requests") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"agreementId":"$agreementId","person":{"firstName":"Kalle","lastName":"Kaalikas","email":"kalle@partner.ee",
+                "nationalIdentifier":{"country":"EE","value":"38001085718"}},"affiliations":["PARTNER"],"serviceSystem":"moodle",
+                "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(1)}"}"""
+        }.andExpect { status { isCreated() }; jsonPath("$.serviceSystem") { value("moodle") } }.body()
+        val requestId = request["id"].asString()
+
+        mvc.post("/api/v1/access-requests/$requestId/approve") { with(manager) }.andExpect { status { isAccepted() } }
+        accountSync.processDue()
+
+        val sent = accountService.calls.last { it.personId.toString() == requestId }
+        kotlin.test.assertEquals("moodle", sent.snapshot.serviceSystem)
+        mvc.get("/api/v1/access-requests/$requestId") { with(auditor) }.andExpect {
+            jsonPath("$.serviceAccount.accountStatus") { value("ACTIVE") }
+            jsonPath("$.serviceAccount.syncPending") { value(false) }
+        }
+        mvc.post("/api/v1/access-requests") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"agreementId":"$agreementId","person":{"firstName":"Kalle","lastName":"Kaalikas","email":"kalle@partner.ee",
+                "nationalIdentifier":{"country":"EE","value":"38001085718"}},"affiliations":["PARTNER"],"serviceSystem":"Moodle@tlu",
+                "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(1)}"}"""
+        }.andExpect { status { isBadRequest() } }
+    }
+
+    @Test
     fun `one personal code belongs to one person, test codes need only 11 digits`() {
         val agreementId = approvedAgreement(registerPartner("12345611"), "WD-2026-410")
         fun add(first: String, last: String, email: String) = mvc.post("/api/v1/access-requests") {

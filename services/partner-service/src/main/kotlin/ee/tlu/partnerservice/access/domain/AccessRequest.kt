@@ -56,7 +56,23 @@ class AccessRequest private constructor(
     decisionReason: String?,
     val version: Long,
     additionalAccess: AdditionalAccess,
+    /** Set when the request is for a service account of this system (e.g. moodle) instead of a named account. */
+    val serviceSystem: String?,
 ) {
+    init {
+        if (serviceSystem != null && !SERVICE_SYSTEM.matches(serviceSystem)) {
+            throw InvalidInputException("serviceSystem", "Use 1-32 lowercase letters, digits or dashes")
+        }
+    }
+
+    val isServiceAccount get() = serviceSystem != null
+
+    /**
+     * Who the account service keeps the account for: the person for a named account,
+     * the request itself for a service account (one service account per request).
+     */
+    val accountSubjectId: UUID? get() = if (isServiceAccount) id else personId
+
     var additionalAccess = additionalAccess; private set
     var personId = personId; private set
     var requestedPerson = requestedPerson; private set
@@ -142,6 +158,7 @@ class AccessRequest private constructor(
 
     companion object {
         const val ANONYMISED = "ANONYMISED"
+        private val SERVICE_SYSTEM = Regex("^[a-z0-9-]{1,32}$")
 
         fun create(
             id: UUID,
@@ -156,6 +173,7 @@ class AccessRequest private constructor(
             actor: Actor,
             now: Instant,
             additionalAccess: AdditionalAccess = AdditionalAccess.NONE,
+            serviceSystem: String? = null,
         ): AccessRequest {
             rule(terms.approved, "AGREEMENT_NOT_APPROVED") { "Persons can only be added to an approved agreement" }
             if (!period.isWithin(terms.period)) {
@@ -174,6 +192,7 @@ class AccessRequest private constructor(
                 affiliations + AffiliationType.PARTNER, entitlements, period,
                 if (ambiguous) AccessRequestStatus.MANUAL_REVIEW else AccessRequestStatus.PENDING_APPROVAL,
                 match, if (ambiguous) candidates else emptyList(), actor.id, now, null, null, null, 0, additionalAccess,
+                serviceSystem?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
             )
         }
 
@@ -183,9 +202,10 @@ class AccessRequest private constructor(
             identityMatch: IdentityMatchStatus, candidatePersonIds: List<UUID>, requestedBy: String, createdAt: Instant,
             decidedBy: String?, decidedAt: Instant?, decisionReason: String?, version: Long,
             additionalAccess: AdditionalAccess = AdditionalAccess.NONE,
+            serviceSystem: String? = null,
         ) = AccessRequest(
             id, agreementId, partnerId, personId, requestedPerson, affiliations, entitlements, period, status, identityMatch,
-            candidatePersonIds, requestedBy, createdAt, decidedBy, decidedAt, decisionReason, version, additionalAccess,
+            candidatePersonIds, requestedBy, createdAt, decidedBy, decidedAt, decisionReason, version, additionalAccess, serviceSystem,
         )
     }
 }

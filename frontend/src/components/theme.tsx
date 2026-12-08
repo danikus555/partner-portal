@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { t } from '../i18n'
 
 export type Theme = 'auto' | 'light' | 'dark'
 const KEY = 'portal-theme'
@@ -35,11 +36,11 @@ export function ThemeSwitch() {
 
   return (
     <label className="theme-switch">
-      <span>Colours</span>
+      <span>{t('Colours')}</span>
       <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
-        <option value="auto">Automatic</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
+        <option value="auto">{t('Automatic')}</option>
+        <option value="light">{t('Light')}</option>
+        <option value="dark">{t('Dark')}</option>
       </select>
     </label>
   )

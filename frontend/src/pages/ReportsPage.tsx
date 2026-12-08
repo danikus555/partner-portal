@@ -3,6 +3,7 @@ import { api, describeError, downloadFile, unwrap, type Schemas } from '../api/c
 import { useSession } from '../auth/AuthContext'
 import { BarChart, PieChart } from '../components/charts'
 import { ErrorBox, Field, formatDate, Section } from '../components/ui'
+import { t } from '../i18n'
 
 type ReportName = Schemas['ReportName']
 type Period = Schemas['ReportPeriod']
@@ -73,48 +74,48 @@ export function ReportsPage() {
 
   return (
     <>
-      <Section title="Reports">
+      <Section title={t('Reports')}>
         <p className="muted">
           {auditor
-            ? 'As auditor you see people with names, e-mails and masked personal codes. Treat the files as personal data.'
-            : 'People are shown by user name only, without names or personal codes. The auditor can see more detail.'}
+            ? t('As auditor you see people with names, e-mails and masked personal codes. Treat the files as personal data.')
+            : t('People are shown by user name only, without names or personal codes. The auditor can see more detail.')}
           {' '}Every report is recorded in the audit trail.
         </p>
-        <form onSubmit={generate} aria-label="Report settings">
+        <form onSubmit={generate} aria-label={t('Report settings')}>
           <div className="form-row">
-            <Field label="Report">
+            <Field label={t('Report')}>
               <select value={form.report} onChange={(e) => setForm({ ...form, report: e.target.value as ReportName })}>
-                {REPORTS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                {REPORTS.map((r) => <option key={r.value} value={r.value}>{t(r.label)}</option>)}
               </select>
             </Field>
-            <Field label="Company">
+            <Field label={t('Company')}>
               <select value={form.partnerId} onChange={(e) => setForm({ ...form, partnerId: e.target.value })}>
-                <option value="">All companies</option>
+                <option value="">{t('All companies')}</option>
                 {companies.map((c) => <option key={c.id} value={c.id}>{c.organization.name}</option>)}
               </select>
             </Field>
             <fieldset className="segmented">
-              <legend>Period</legend>
+              <legend>{t('Period')}</legend>
               <div className="segmented-options">
               {PERIODS.map((p) => (
                 <label key={p.value} className={form.period === p.value ? 'selected' : ''}>
                   <input type="radio" name="period" value={p.value} checked={form.period === p.value} onChange={() => setForm({ ...form, period: p.value })} />
-                  {p.label}
+                  {t(p.label)}
                 </label>
               ))}
               </div>
             </fieldset>
             {form.period === 'CUSTOM' ? (
               <>
-                <Field label="Start"><input type="date" value={form.from} required onChange={(e) => setForm({ ...form, from: e.target.value })} /></Field>
-                <Field label="End"><input type="date" value={form.until} min={form.from} required onChange={(e) => setForm({ ...form, until: e.target.value })} /></Field>
+                <Field label={t('Start')}><input type="date" value={form.from} required onChange={(e) => setForm({ ...form, from: e.target.value })} /></Field>
+                <Field label={t('End')}><input type="date" value={form.until} min={form.from} required onChange={(e) => setForm({ ...form, until: e.target.value })} /></Field>
               </>
             ) : (
               <Field label={`A day in the ${form.period.toLowerCase()}`}>
                 <input type="date" value={form.date} required onChange={(e) => setForm({ ...form, date: e.target.value })} />
               </Field>
             )}
-            <div className="form-actions"><button type="submit" disabled={busy}>{busy ? 'Generating…' : 'Generate report'}</button></div>
+            <div className="form-actions"><button type="submit" disabled={busy}>{busy ? t('Generating…') : t('Generate report')}</button></div>
           </div>
         </form>
         <ErrorBox message={error} />
@@ -123,14 +124,14 @@ export function ReportsPage() {
       {report && (
         <Section title={`${report.title}, ${report.from} – ${report.until}`}
           actions={<>
-            <button className="secondary" onClick={() => void download('CSV')}>CSV</button>
-            <button className="secondary" onClick={() => void download('PDF')}>PDF</button>
-            <button className="secondary" onClick={() => void download('JSON')}>JSON</button>
+            <button className="secondary" onClick={() => void download('CSV')}>{t('CSV')}</button>
+            <button className="secondary" onClick={() => void download('PDF')}>{t('PDF')}</button>
+            <button className="secondary" onClick={() => void download('JSON')}>{t('JSON')}</button>
           </>}>
           <p className="muted">Generated {formatDate(report.generatedAt)} by {report.generatedBy}{report.detail === 'DETAILED' ? ' · contains personal data' : ' · without names'}.</p>
           <div className="tiles">
             {report.metrics.map((m) => (
-              <div key={m.key} className="tile"><span className="tile-value">{m.value}</span><span className="tile-label">{m.label}</span></div>
+              <div key={m.key} className="tile"><span className="tile-value">{m.value}</span><span className="tile-label">{t(m.label)}</span></div>
             ))}
           </div>
           <div className="charts">
@@ -141,12 +142,12 @@ export function ReportsPage() {
           <div className="table-scroll">
             <table>
               <caption className="visually-hidden">{report.title}</caption>
-              <thead><tr>{report.columns.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr></thead>
+              <thead><tr>{report.columns.map((c) => <th key={c.key} scope="col">{t(c.label)}</th>)}</tr></thead>
               <tbody>
                 {report.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}
               </tbody>
             </table>
-            {report.rows.length === 0 && <p className="muted">No rows for this period.</p>}
+            {report.rows.length === 0 && <p className="muted">{t('No rows for this period.')}</p>}
           </div>
         </Section>
       )}

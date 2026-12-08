@@ -16,6 +16,7 @@ export const roleLabel = (role?: SuggestedRole) => SUGGESTED_ROLES.find((r) => r
 export const SYSTEMS: { value: ExternalSystem; label: string }[] = [
   { value: 'OIS', label: 'ÕIS' },
   { value: 'MOODLE', label: 'Moodle' },
+  { value: 'VIROSOFT', label: 'Virosoft' },
   { value: 'OTHER', label: 'Other' },
 ]
 

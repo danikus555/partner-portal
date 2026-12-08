@@ -3,7 +3,7 @@ package ee.tlu.partnerservice.access.domain
 import ee.tlu.platform.kernel.InvalidInputException
 
 /** Other systems a person may need besides the account (ÕIS, Moodle, ...). */
-enum class ExternalSystem { OIS, MOODLE, OTHER }
+enum class ExternalSystem { OIS, MOODLE, VIROSOFT, OTHER }
 
 /**
  * A request for extra roles, rights or access in other systems, filled in by the partner manager.

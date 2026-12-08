@@ -4,7 +4,7 @@
  * Fonts: Minion Pro for headings (Times New Roman as the web substitute), Arial for text.
  * Every text colour keeps at least 4.5:1 contrast on its background and borders 3:1 (WCAG 2.1 AA);
  * the ratios are checked in frontend/src/theme.test.ts.
- * Dark mode: TLÜ dark grey surfaces, black buttons, white text and a white logo.
+ * Dark mode: TLÜ dark grey surfaces, black buttons, white text; the header shows logo-dark.png.
  * Replace this file to use another organisation's colours.
  */
 :root {
@@ -27,7 +27,7 @@
   --font: Arial, 'Helvetica Neue', Helvetica, sans-serif;
   --heading-font: 'Minion Pro', 'Times New Roman', Times, serif;
 }
-/* Dark: TLÜ dark grey surfaces, black buttons, white text and a white logo. */
+/* Dark: TLÜ dark grey surfaces, black buttons, white text; the header shows logo-dark.png. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: #262b2c;          /* darker shade of TLÜ dark grey */
@@ -43,7 +43,6 @@
     --danger: #ffb3ad; --ok: #9ae6b4; --warn: #ffd98a; --focus: #ffd166;
     --brand-bar: #d0043c;   /* the one touch of TLÜ red */
     --brand-mark: #ffffff;
-    --logo-filter: brightness(0) invert(1);  /* white logo */
   }
 }
 :root[data-theme='dark'] {
@@ -60,5 +59,4 @@
   --danger: #ffb3ad; --ok: #9ae6b4; --warn: #ffd98a; --focus: #ffd166;
   --brand-bar: #d0043c;   /* the one touch of TLÜ red */
   --brand-mark: #ffffff;
-  --logo-filter: brightness(0) invert(1);  /* white logo */
 }

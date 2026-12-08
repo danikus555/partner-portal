@@ -94,6 +94,8 @@ services:
       ACCOUNT_SERVICE_CLIENT_SECRET: ${ACCOUNT_SERVICE_CLIENT_SECRET:?set ACCOUNT_SERVICE_CLIENT_SECRET in .env}
       OIDC_TOKEN_URI: ${OIDC_TOKEN_URI:-http://keycloak:8080/realms/tlu/protocol/openid-connect/token}
       RETENTION_PERSONAL_DATA: ${RETENTION_PERSONAL_DATA:-P6M}
+      # organisation name in report PDFs
+      ORG_NAME: ${ORG_NAME:-Partner portal}
       RETENTION_DOCUMENTS: ${RETENTION_DOCUMENTS:-P6M}
       # Document register for signed agreements (WebDesktop); "Send to WebDesktop" works once enabled
       DOCUMENT_REGISTER_TYPE: ${DOCUMENT_REGISTER_TYPE:-WEBDESKTOP}
@@ -139,6 +141,10 @@ services:
       OIDC_USER_ID_CLAIM: ${OIDC_USER_ID_CLAIM:-preferred_username}
       # Annika Martinson -> annika.martinson@tlu.ee (set in .env, see .env.example)
       ACCOUNT_NAME_TEMPLATE: ${ACCOUNT_NAME_TEMPLATE:?set ACCOUNT_NAME_TEMPLATE in .env}
+      # service accounts: moodle -> moodle.test.partner@tlu.ee (TEST) or moodle.partner@tlu.ee (LIVE)
+      PORTAL_ENVIRONMENT: ${PORTAL_ENVIRONMENT:-TEST}
+      SERVICE_ACCOUNT_NAME_TEMPLATE_TEST: ${SERVICE_ACCOUNT_NAME_TEMPLATE_TEST:?set SERVICE_ACCOUNT_NAME_TEMPLATE_TEST in .env}
+      SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE: ${SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE:?set SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE in .env}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
       DB_CONNECTION_TIMEOUT_MS: ${DB_CONNECTION_TIMEOUT_MS:-10000}
       DB_LEAK_DETECTION_THRESHOLD_MS: ${DB_LEAK_DETECTION_THRESHOLD_MS:-30000}
@@ -184,10 +190,19 @@ services:
       ACCOUNT_API_UPSTREAM: http://account-service:8082
       OIDC_AUTHORITY: ${UI_OIDC_AUTHORITY:-http://localhost:8081/realms/tlu}
       OIDC_CLIENT_ID: ${UI_OIDC_CLIENT_ID:-partner-portal-ui}
-      # Branding: name from .env, logo from ./branding (see branding/README.md)
-      ORG_NAME: ${ORG_NAME:-Tallinn University}
-      ORG_SHORT_NAME: ${ORG_SHORT_NAME:-TLÜ}
-      ORG_LOGO: ${ORG_LOGO:-/branding/logo.svg}
+      # Branding: texts from .env, logos, favicon, colours and translations from ./branding (see branding/README.md)
+      ORG_NAME: ${ORG_NAME:-Partner portal}
+      ORG_SHORT_NAME: ${ORG_SHORT_NAME:-}
+      ORG_LOGO: ${ORG_LOGO:-}
+      ORG_LOGO_DARK: ${ORG_LOGO_DARK:-}
+      UI_LANGUAGES: ${UI_LANGUAGES:-en}
+      UI_DEFAULT_LANGUAGE: ${UI_DEFAULT_LANGUAGE:-en}
+      UI_SERVICE_SYSTEMS: ${UI_SERVICE_SYSTEMS:-}
+      # account naming hints in the add-person form (the account service does the real naming)
+      ACCOUNT_NAME_TEMPLATE: ${ACCOUNT_NAME_TEMPLATE:-}
+      PORTAL_ENVIRONMENT: ${PORTAL_ENVIRONMENT:-TEST}
+      SERVICE_ACCOUNT_NAME_TEMPLATE_TEST: ${SERVICE_ACCOUNT_NAME_TEMPLATE_TEST:-}
+      SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE: ${SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE:-}
     volumes:
       - ./branding:/usr/share/nginx/html/branding:ro
     ports:

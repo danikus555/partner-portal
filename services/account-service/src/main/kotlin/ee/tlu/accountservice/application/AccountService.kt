@@ -2,6 +2,7 @@ package ee.tlu.accountservice.application
 
 import ee.tlu.accountservice.domain.Account
 import ee.tlu.accountservice.domain.AccountNameTemplate
+import ee.tlu.accountservice.domain.ServiceAccountNameTemplate
 import ee.tlu.accountservice.domain.AccountStatus
 import ee.tlu.accountservice.domain.DesiredState
 import ee.tlu.accountservice.domain.ProvisioningAction
@@ -79,6 +80,8 @@ data class RelationshipSetCommand(
     val firstName: String,
     val lastName: String,
     val relationships: List<Relationship>,
+    /** A service account for this system (e.g. "moodle") instead of the person's own account. */
+    val serviceSystem: String? = null,
 ) {
     override fun toString() = "RelationshipSetCommand(requestId=$requestId, stateVersion=$stateVersion, relationships=${relationships.size})"
 }
@@ -96,6 +99,7 @@ class AccountService(
     private val accounts: AccountRepository,
     private val jobs: ProvisioningJobRepository,
     private val names: AccountNameTemplate,
+    private val serviceNames: ServiceAccountNameTemplate,
     private val time: AccountClock,
     private val clock: Clock,
     private val ids: IdGenerator,
@@ -107,7 +111,7 @@ class AccountService(
         if (command.firstName.isBlank() || command.lastName.isBlank()) throw InvalidInputException("firstName", "Names are required")
         val account = accounts.find(source, sourcePersonId)
             ?: accounts.save(Account.open(ids.newId(), source, sourcePersonId, time.today(), clock.instant()))
-        if (!account.replaceRelationships(command.stateVersion, command.firstName, command.lastName, command.relationships)) {
+        if (!account.replaceRelationships(command.stateVersion, command.firstName, command.lastName, command.relationships, command.serviceSystem)) {
             log.info("Ignored stale update {} for account {}", command.requestId, account.id)
             return UpdateResult(false, account, null)
         }
@@ -163,7 +167,11 @@ class AccountService(
             return null
         }
         if (account.accountName == null) {
-            account.assignName(names.nameFor(account.firstName, account.lastName, accounts::isNameTaken))
+            val system = account.serviceSystem
+            account.assignName(
+                if (system != null) serviceNames.nameFor(system, accounts::isNameTaken)
+                else names.nameFor(account.firstName, account.lastName, accounts::isNameTaken),
+            )
         }
         val activationAt = if (desired.status == AccountStatus.PLANNED) desired.nextStart?.let(time::activationAt) else null
         val job = jobs.save(ProvisioningJob.create(requestId ?: ids.newId(), account.id, action, settings.target, desired, activationAt, clock.instant()))

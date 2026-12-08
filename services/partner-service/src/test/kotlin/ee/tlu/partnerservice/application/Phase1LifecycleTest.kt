@@ -53,8 +53,12 @@ class Phase1LifecycleTest {
         email: String = "mari@firma.ee",
         nationalId: String = MARI,
         affiliations: Set<AffiliationType> = setOf(AffiliationType.PARTNER),
+        serviceSystem: String? = null,
     ) = world.access.create(
-        CreateAccessRequestCommand(agreement.id, first, "Kask", email, "EE", nationalId, affiliations, setOf("APP-WIFI"), from, until),
+        CreateAccessRequestCommand(
+            agreement.id, first, "Kask", email, "EE", nationalId, affiliations, setOf("APP-WIFI"), from, until,
+            serviceSystem = serviceSystem,
+        ),
         Fixtures.MANAGER,
     )
 
@@ -128,6 +132,40 @@ class Phase1LifecycleTest {
         assertEquals(ReportedAccountStatus.PLANNED, view.account.status)
         assertEquals("mari.kask@tlu.ee", view.account.accountName)
         assertFalse(view.account.syncPending)
+    }
+
+    @Test
+    fun `a service account request is synced as its own account, apart from the person's named account`() {
+        val agreement = approvedAgreement()
+        val named = request(agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31))
+        val service = request(agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31), serviceSystem = "Moodle")
+        assertEquals("moodle", service.serviceSystem)
+        assertEquals(named.personId, service.personId, "the person stays the responsible user")
+
+        world.access.approve(named.id, Fixtures.APPROVER)
+        world.access.approve(service.id, Fixtures.APPROVER)
+        send()
+
+        val personal = world.accountService.lastFor(named.personId!!)
+        assertEquals(null, personal.serviceSystem)
+        assertEquals(listOf(named.id.toString()), personal.relationships.map { it.relationshipId })
+        val serviceCall = world.accountService.lastFor(service.id)
+        assertEquals("moodle", serviceCall.serviceSystem)
+        assertEquals(listOf(service.id.toString()), serviceCall.relationships.map { it.relationshipId })
+        assertNotNull(world.access.serviceAccount(world.access.get(service.id)))
+
+        world.access.revoke(service.id, "System retired", Fixtures.APPROVER)
+        send()
+        assertTrue(world.accountService.lastFor(service.id).relationships.isEmpty())
+        assertEquals(1, world.accountService.lastFor(named.personId!!).relationships.size)
+    }
+
+    @Test
+    fun `a service system must be a short slug`() {
+        val agreement = approvedAgreement()
+        assertFailsWith<InvalidInputException> {
+            request(agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31), serviceSystem = "moodle@tlu.ee")
+        }
     }
 
     @Test
