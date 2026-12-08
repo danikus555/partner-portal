@@ -29,13 +29,13 @@ interface AgreementRepository {
 
 data class CreateAgreementCommand(
     val partnerId: UUID,
-    val agreementNumber: String,
+    val agreementNumber: String?,
     val sourceSystem: SourceSystem,
     val documentReference: String?,
     val type: AgreementType,
     val validFrom: LocalDate,
     val validUntil: LocalDate,
-    val responsiblePersonId: String,
+    val responsiblePersonId: String?,
 )
 
 data class UpdateAgreementCommand(
@@ -43,6 +43,7 @@ data class UpdateAgreementCommand(
     val responsiblePersonId: String?,
     val documentReference: String?,
     val expectedVersion: Long?,
+    val agreementNumber: String? = null,
 )
 
 /** Published when an approved agreement's end date is moved (renewal, P1.6). */
@@ -69,12 +70,14 @@ class AgreementService(
     fun create(command: CreateAgreementCommand, actor: Actor): Agreement {
         val partner = partners.get(command.partnerId)
         if (!partner.isActive) throw BusinessRuleViolation("PARTNER_NOT_ACTIVE", "Agreements can only be added to an active partner")
-        if (agreements.existsByPartnerAndNumber(partner.id, command.agreementNumber.trim())) {
+        val number = command.agreementNumber?.trim()?.ifEmpty { null } ?: nextNumber(partner.id)
+        if (agreements.existsByPartnerAndNumber(partner.id, number)) {
             throw BusinessRuleViolation("DUPLICATE_AGREEMENT", "The partner already has an agreement with this number")
         }
         val agreement = Agreement.create(
-            ids.newId(), partner.id, command.agreementNumber, command.sourceSystem, command.documentReference, command.type,
-            ValidityPeriod(command.validFrom, command.validUntil), command.responsiblePersonId, actor, clock.instant(),
+            ids.newId(), partner.id, number, command.sourceSystem, command.documentReference, command.type,
+            ValidityPeriod(command.validFrom, command.validUntil), command.responsiblePersonId?.trim()?.ifEmpty { null } ?: actor.id,
+            actor, clock.instant(),
         )
         val saved = agreements.save(agreement)
         audit.record(
@@ -83,6 +86,14 @@ class AgreementService(
         )
         log.info("Agreement {} created for partner {}", saved.id, partner.id)
         return saved
+    }
+
+    /** AG-<year>-001, AG-<year>-002, ... per partner; the real number can be entered later. */
+    private fun nextNumber(partnerId: UUID): String {
+        val year = LocalDate.now(clock).year
+        var n = agreements.findByPartner(partnerId).size + 1
+        while (agreements.existsByPartnerAndNumber(partnerId, "AG-$year-%03d".format(n))) n++
+        return "AG-$year-%03d".format(n)
     }
 
     fun approve(id: UUID, actor: Actor): Agreement {
@@ -98,6 +109,12 @@ class AgreementService(
         val agreement = load(id)
         if (command.expectedVersion != null && command.expectedVersion != agreement.version) {
             throw BusinessRuleViolation("STALE_VERSION", "The agreement was changed by someone else; reload and try again")
+        }
+        command.agreementNumber?.trim()?.ifEmpty { null }?.takeIf { it != agreement.agreementNumber }?.let { number ->
+            if (agreements.existsByPartnerAndNumber(agreement.partnerId, number)) {
+                throw BusinessRuleViolation("DUPLICATE_AGREEMENT", "The partner already has an agreement with this number")
+            }
+            agreement.renumber(number)
         }
         val change = agreement.change(
             command.validUntil, command.responsiblePersonId, command.documentReference,

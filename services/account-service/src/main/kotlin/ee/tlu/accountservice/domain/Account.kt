@@ -8,7 +8,7 @@ import java.util.UUID
 /** Systems that tell the account service about relationships. */
 enum class SourceSystem { PARTNER_PORTAL, VIROSOFT, OIS }
 
-enum class AccountRole { PARTNER, LECTURER, EMPLOYEE, STUDENT }
+enum class AccountRole { PARTNER, LECTURER, DEVELOPER, EMPLOYEE, STUDENT }
 
 enum class AccountStatus { NONE, PLANNED, ACTIVE, INACTIVE, DELETED }
 

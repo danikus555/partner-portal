@@ -137,22 +137,32 @@ class PartnerPortalApiIT : IntegrationTestBase() {
             header { string("Content-Disposition", containsString("attachment")) }
         }
 
-        // WebDesktop name and link are added later, by the manager only
+        // description and link are added later, by the manager only
         val docId = doc["id"].asString()
         mvc.patch("/api/v1/documents/$docId") {
             with(manager)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"description":"Signed contract","webDesktopName":"WD-2026-300","webDesktopUrl":"https://wd.example.ee/doc/300"}"""
+            content = """{"description":"Signed contract","link":"https://wd.example.ee/doc/300"}"""
         }.andExpect {
             status { isOk() }
-            jsonPath("$.webDesktopName") { value("WD-2026-300") }
-            jsonPath("$.webDesktopUrl") { value("https://wd.example.ee/doc/300") }
+            jsonPath("$.description") { value("Signed contract") }
+            jsonPath("$.link") { value("https://wd.example.ee/doc/300") }
         }
         mvc.patch("/api/v1/documents/$docId") {
             with(manager)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"webDesktopUrl":"javascript:alert(1)"}"""
-        }.andExpect { status { isBadRequest() }; jsonPath("$.errors[0].field") { value("webDesktopUrl") } }
+            content = """{"link":"javascript:alert(1)"}"""
+        }.andExpect { status { isBadRequest() }; jsonPath("$.errors[0].field") { value("link") } }
+
+        // the document register (WebDesktop) is named in properties and not connected yet
+        mvc.get("/api/v1/settings") { with(auditor) }.andExpect {
+            status { isOk() }
+            jsonPath("$.documentRegister.type") { value("WEBDESKTOP") }
+            jsonPath("$.documentRegister.name") { value("WebDesktop") }
+            jsonPath("$.documentRegister.connected") { value(false) }
+        }
+        mvc.post("/api/v1/documents/$docId/send-to-register") { with(auditor) }.andExpect { status { isForbidden() } }
+        mvc.post("/api/v1/documents/$docId/send-to-register") { with(manager) }.andExpect { status { isConflict() } }
         mvc.patch("/api/v1/documents/$docId") {
             with(auditor)
             contentType = MediaType.APPLICATION_JSON
@@ -168,6 +178,35 @@ class PartnerPortalApiIT : IntegrationTestBase() {
             with(auditor)
             file(MockMultipartFile("file", "a.pdf", "application/pdf", pdf))
         }.andExpect { status { isForbidden() } }
+    }
+
+    @Test
+    fun `an agreement needs no number up front and gets one to replace later`() {
+        val partnerId = registerPartner("12345679")
+        val created = mvc.post("/api/v1/agreements") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"partnerId":"$partnerId","agreementType":"COOPERATION",
+                "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(6)}"}"""
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.agreementNumber") { value(org.hamcrest.Matchers.matchesPattern("AG-\\d{4}-001")) }
+            jsonPath("$.responsiblePersonId") { value("manager1") }
+        }.body()
+        mvc.patch("/api/v1/agreements/${created["id"].asString()}") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"agreementNumber":"TLÜ-2026/15","documentReference":"WD 1-2/15"}"""
+        }.andExpect { status { isBadRequest() } }
+        mvc.patch("/api/v1/agreements/${created["id"].asString()}") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"agreementNumber":"TLU-2026/15","documentReference":"WD 1-2/15"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.agreementNumber") { value("TLU-2026/15") }
+            jsonPath("$.documentReference") { value("WD 1-2/15") }
+        }
     }
 
     @Test

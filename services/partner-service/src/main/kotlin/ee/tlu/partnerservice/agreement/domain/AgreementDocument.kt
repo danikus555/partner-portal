@@ -6,6 +6,7 @@ import java.time.Instant
 import java.util.HexFormat
 import java.util.UUID
 
+/** Where the file is kept: in the portal, or already handed to the document register (WebDesktop). */
 enum class ArchiveStatus { LOCAL, SENT_TO_WEBDESKTOP }
 
 /** The file types accepted for agreement documents, recognised from their first bytes. */
@@ -32,21 +33,19 @@ enum class DocumentType(val contentType: String, val extensions: Set<String>) {
 }
 
 /**
- * What is known about a document besides the file: a description and where it lives in WebDesktop.
- * All optional, so the file can be stored first and the rest added later (by hand or by the integration).
+ * What is known about a document besides the file: a description and a link to it (for example in the
+ * document register). Both optional, so the file can be stored first and the rest added later.
  */
-data class DocumentDetails(val description: String? = null, val webDesktopName: String? = null, val webDesktopUrl: String? = null) {
+data class DocumentDetails(val description: String? = null, val link: String? = null) {
     companion object {
         val NONE = DocumentDetails()
 
-        fun of(description: String?, webDesktopName: String?, webDesktopUrl: String?): DocumentDetails {
+        fun of(description: String?, link: String?): DocumentDetails {
             val text = description.clean()
             if (text != null && text.length > 500) throw InvalidInputException("description", "At most 500 characters")
-            val name = webDesktopName.clean()
-            if (name != null && name.length > 200) throw InvalidInputException("webDesktopName", "At most 200 characters")
-            val url = webDesktopUrl.clean()
-            if (url != null && !isWebLink(url)) throw InvalidInputException("webDesktopUrl", "Enter a full http(s) link of at most 500 characters")
-            return DocumentDetails(text, name, url)
+            val url = link.clean()
+            if (url != null && !isWebLink(url)) throw InvalidInputException("link", "Enter a full http(s) link of at most 500 characters")
+            return DocumentDetails(text, url)
         }
 
         private fun String?.clean() = this?.trim()?.ifEmpty { null }
@@ -77,7 +76,7 @@ class AgreementDocument private constructor(
 
     val description get() = details.description
 
-    /** Description and WebDesktop reference can be filled in or corrected at any time. */
+    /** Description and link can be filled in or corrected at any time. */
     fun describe(newDetails: DocumentDetails) {
         details = newDetails
     }

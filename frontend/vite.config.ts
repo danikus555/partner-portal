@@ -12,6 +12,7 @@ const branding = {
       const file = resolve(__dirname, '../branding', basename(req.url ?? ''))
       if (!existsSync(file)) return next()
       if (file.endsWith('.svg')) res.setHeader('Content-Type', 'image/svg+xml')
+      if (file.endsWith('.css')) res.setHeader('Content-Type', 'text/css')
       res.end(readFileSync(file))
     })
   },
@@ -38,5 +39,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/test-setup.ts',
+    // real CSS, so the theme contrast test can read branding/theme.css
+    css: true,
   },
 })

@@ -11,8 +11,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** PARTNER is the relationship; LECTURER a functional classification that coexists with it. */
-enum class AffiliationType { PARTNER, LECTURER }
+/** PARTNER is the relationship; LECTURER and DEVELOPER are functional classifications that coexist with it. */
+enum class AffiliationType { PARTNER, LECTURER, DEVELOPER }
 
 enum class AccessRequestStatus { MANUAL_REVIEW, PENDING_APPROVAL, APPROVED, REVOKED, EXPIRED }
 
@@ -25,6 +25,7 @@ data class AgreementTerms(
     val approved: Boolean,
     val teaching: Boolean,
     val period: ValidityPeriod,
+    val cooperation: Boolean = false,
 )
 
 /** Person data as submitted with the request. Kept until the retention period ends. */
@@ -162,6 +163,9 @@ class AccessRequest private constructor(
             }
             if (AffiliationType.LECTURER in affiliations && !terms.teaching) {
                 throw InvalidInputException("affiliations", "LECTURER is only allowed under a TEACHING agreement")
+            }
+            if (AffiliationType.DEVELOPER in affiliations && !terms.cooperation) {
+                throw InvalidInputException("affiliations", "DEVELOPER is only allowed under a COOPERATION agreement")
             }
             val ambiguous = match == IdentityMatchStatus.AMBIGUOUS
             require(ambiguous == (personId == null)) { "personId must be set unless the match is ambiguous" }

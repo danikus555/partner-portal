@@ -47,8 +47,9 @@ class TestWorld(start: LocalDate = Fixtures.TODAY) {
     val vault = AesGcmNationalIdVault(Fixtures.HMAC_SECRET, Fixtures.AES_KEY)
     val partners = PartnerService(partnersRepo, audit, clock, ids, "2026-11")
     val agreements = AgreementService(agreementsRepo, partners, events, audit, clock, ids)
+    val documentRegister = FakeDocumentRegister()
     val documents = AgreementDocumentService(
-        documentsRepo, agreements, DocumentArchive { _, _ -> false }, audit, clock, ids, DocumentSettings(1024 * 1024, 3),
+        documentsRepo, agreements, documentRegister, audit, clock, ids, DocumentSettings(1024 * 1024, 3),
     )
     val identity = IdentityService(personsRepo, audit, clock, ids)
     val accounts = AccountSyncService(

@@ -39,7 +39,7 @@ class AgreementController(private val agreements: AgreementService, private val 
 
     override fun updateAgreement(agreementId: UUID, updateAgreementRequestDto: UpdateAgreementRequestDto): ResponseEntity<AgreementDto> {
         val r = updateAgreementRequestDto
-        val command = UpdateAgreementCommand(r.validUntil, r.responsiblePersonId, r.documentReference, r.expectedVersion)
+        val command = UpdateAgreementCommand(r.validUntil, r.responsiblePersonId, r.documentReference, r.expectedVersion, r.agreementNumber)
         return ResponseEntity.ok(agreements.update(agreementId, command, actor.get()).toDto())
     }
 

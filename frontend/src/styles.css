@@ -11,8 +11,13 @@
   --ok: #1a6e3f;
   --warn: #7a4f00;
   --focus: #1a5fb4;
+  /* top bar line and the organisation's short name in the header */
+  --brand-bar: var(--accent);
+  --brand-mark: var(--accent);
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --heading-font: var(--font);
   color-scheme: light;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font);
   color: var(--text);
   background: var(--bg);
 }
@@ -31,15 +36,20 @@
 }
 /* Users who ask the system for more contrast get plain black and white text. */
 @media (prefers-contrast: more) {
-  :root { --muted: var(--text); --border: var(--text); }
+  html:root:root { --muted: var(--text); --border: var(--text); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }
 main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 a { color: var(--accent); }
-.topbar { display: flex; gap: 24px; align-items: center; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-.brand { font-weight: 700; text-decoration: none; color: var(--text); display: inline-flex; align-items: center; gap: 0.5rem; }
-.brand .logo { height: 32px; width: auto; }
+.topbar { display: flex; gap: 24px; align-items: center; padding: 10px 24px; background: var(--surface); border-bottom: 4px solid var(--brand-bar); flex-wrap: wrap; }
+.brand { text-decoration: none; color: var(--text); display: inline-flex; align-items: center; gap: 14px; }
+.brand .logo { height: 40px; width: auto; }
+.brand-title { display: flex; flex-direction: column; line-height: 1.1; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; }
+.brand .logo + .brand-title { border-left: 1px solid var(--border); padding-left: 14px; }
+.brand-org { color: var(--brand-mark); font-size: 0.8rem; }
+.brand-name { font-size: 1.05rem; }
+h1, h2, h3 { font-family: var(--heading-font); }
 .topbar nav { display: flex; gap: 16px; flex: 1; flex-wrap: wrap; }
 .topbar nav a { text-decoration: none; color: var(--muted); }
 .topbar nav a.active { color: var(--text); font-weight: 600; }
@@ -49,10 +59,25 @@ a { color: var(--accent); }
 .card-header h2 { font-size: 1.2rem; margin: 0 0 8px; }
 h3 { font-size: 1rem; margin: 16px 0 8px; }
 .actions { display: flex; gap: 8px; }
+/* table cells keep display: table-cell, so row lines stay straight */
+td.actions, td.row-actions { display: table-cell; white-space: nowrap; }
+td.actions > * + *, td.row-actions > * + * { margin-left: 6px; }
 .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.inline-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 12px; }
-.field { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+.inline-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin-top: 12px; }
+/* Form rows: labels on one line and hints under the input, so the inputs and buttons of a row line up. */
+.form-row { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-start; margin: 8px 0; }
+.form-row .grow { flex: 1 1 220px; }
+.form-row input:not([type='checkbox']), .form-row select { width: 100%; }
+.field > span { white-space: nowrap; }
+.form-actions, .inline-form > button { display: flex; gap: 8px; margin-top: calc(0.9rem * 1.25 + 4px); }
+.field-value { padding: 7px 0; display: inline-block; }
+.suggestions { list-style: none; margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); }
+.suggestions li { padding: 2px 0; }
+.checkbox-row { display: flex; flex-wrap: wrap; gap: 8px 16px; flex-basis: 100%; }
+button.small { font-size: 0.85rem; }
+input[type='file'] { padding: 4px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; line-height: 1.25; }
 .field small { color: var(--muted); }
 input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); min-width: 0; }
 button, .button { font: inherit; padding: 7px 14px; border-radius: 4px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); cursor: pointer; text-decoration: none; display: inline-block; }
@@ -88,7 +113,8 @@ main:focus { outline: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .theme-switch { display: inline-flex; gap: 6px; align-items: center; font-size: 0.9rem; color: var(--muted); }
 .full-width { flex-basis: 100%; }
-fieldset.extra-access { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px 12px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; }
+fieldset.extra-access { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+fieldset.extra-access .checkbox { margin: 4px 0; }
 fieldset.extra-access legend { color: var(--muted); padding: 0 4px; }
 .checkbox.inline { margin: 0; align-items: center; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

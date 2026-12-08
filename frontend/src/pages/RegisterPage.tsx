@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { SUGGESTED_ROLES, type SuggestedRole } from '../roles'
 import { config } from '../config'
 import { Link } from 'react-router-dom'
 import { api, describeError, unwrap, type Schemas } from '../api/client'
@@ -7,7 +8,7 @@ import { isValidEmail, isValidRegistryCode } from '../validation'
 
 type Worker = Schemas['ProposedWorkerInput']
 
-const emptyWorker = (): Worker => ({ firstName: '', lastName: '', email: '', workDescription: '', validFrom: '', validUntil: '' })
+const emptyWorker = (): Worker => ({ firstName: '', lastName: '', email: '', workDescription: '', validFrom: '', validUntil: '', suggestedRole: 'OTHER' })
 
 /** Public self-registration of a partner company. Creates a PENDING partner that TLÜ reviews. */
 export function RegisterPage() {
@@ -105,7 +106,12 @@ export function RegisterPage() {
               <Field label="First name"><input value={w.firstName} maxLength={100} onChange={(e) => updateWorker(i, { firstName: e.target.value })} /></Field>
               <Field label="Last name"><input value={w.lastName} maxLength={100} onChange={(e) => updateWorker(i, { lastName: e.target.value })} /></Field>
               <Field label="Work e-mail"><input type="email" value={w.email} maxLength={254} onChange={(e) => updateWorker(i, { email: e.target.value })} /></Field>
-              <Field label="Work description"><input value={w.workDescription ?? ''} maxLength={500} onChange={(e) => updateWorker(i, { workDescription: e.target.value })} /></Field>
+              <Field label="Role">
+                <select value={w.suggestedRole ?? 'OTHER'} onChange={(e) => updateWorker(i, { suggestedRole: e.target.value as SuggestedRole })}>
+                  {SUGGESTED_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                </select>
+              </Field>
+              <Field label="Work description"><input value={w.workDescription ?? ''} maxLength={500} placeholder={w.suggestedRole === 'LECTURER' ? 'Course(s) taught' : w.suggestedRole === 'DEVELOPER' ? 'System and access needed' : ''} onChange={(e) => updateWorker(i, { workDescription: e.target.value })} /></Field>
               <Field label="From"><input type="date" value={w.validFrom} onChange={(e) => updateWorker(i, { validFrom: e.target.value })} /></Field>
               <Field label="Until"><input type="date" value={w.validUntil} onChange={(e) => updateWorker(i, { validUntil: e.target.value })} /></Field>
             </div>

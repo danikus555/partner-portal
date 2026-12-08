@@ -21,6 +21,9 @@ class ContactPerson(val id: UUID, val name: PersonName, val email: EmailAddress,
     override fun toString() = "ContactPerson(id=$id, name=$name, email=$email)"
 }
 
+/** What the partner suggests the person will do; the manager decides the actual roles. */
+enum class SuggestedRole { LECTURER, DEVELOPER, OTHER }
+
 /** A person the partner intends to send to work at TLÜ. Not an identity until TLÜ creates an access request. */
 class ProposedWorker(
     val id: UUID,
@@ -28,6 +31,7 @@ class ProposedWorker(
     val email: EmailAddress,
     val workDescription: String?,
     val period: ValidityPeriod,
+    val suggestedRole: SuggestedRole? = null,
 ) {
     override fun toString() = "ProposedWorker(id=$id, name=$name)"
 }

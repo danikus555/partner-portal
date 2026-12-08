@@ -3,6 +3,8 @@ import { api, describeError, unwrap, type Schemas } from '../api/client'
 import { useSession } from '../auth/AuthContext'
 import { StatusBadge } from '../components/ui'
 
+const AFFILIATION: Record<string, string> = { PARTNER: 'Partner', LECTURER: 'Lecturer', DEVELOPER: 'Developer' }
+
 interface Props {
   requests: Schemas['AccessRequest'][]
   onChanged: () => void
@@ -44,7 +46,7 @@ export function AccessRequestTable({ requests, onChanged, onError, showAgreement
             <td>{r.person.firstName} {r.person.lastName}<br /><small className="muted">{r.person.email}{r.person.nationalIdentifierMasked && <> · {r.person.nationalIdentifierMasked}</>}</small></td>
             {showAgreement && <td><Link to={`/staff/agreements/${r.agreementId}`}>open</Link></td>}
             <td>
-              {r.affiliations.join(', ')}
+              {r.affiliations.map((a) => AFFILIATION[a] ?? a).join(', ')}
               {r.requestedEntitlements.length > 0 && <><br /><small className="muted">{r.requestedEntitlements.join(', ')}</small></>}
               {r.additionalAccess && (
                 <><br /><small>Also: {[...(r.additionalAccess.systems ?? []).filter((s) => s !== 'OTHER').map((s) => (s === 'OIS' ? 'ÕIS' : 'Moodle')),

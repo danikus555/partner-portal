@@ -26,7 +26,7 @@ data class ValidityChange(val previousUntil: LocalDate, val newUntil: LocalDate)
 class Agreement private constructor(
     val id: UUID,
     val partnerId: UUID,
-    val agreementNumber: String,
+    agreementNumber: String,
     val sourceSystem: SourceSystem,
     documentReference: String?,
     val type: AgreementType,
@@ -41,6 +41,7 @@ class Agreement private constructor(
     terminationReason: String?,
     val version: Long,
 ) {
+    var agreementNumber = agreementNumber; private set
     var documentReference = documentReference; private set
     var period = period; private set
     var responsiblePersonId = responsiblePersonId; private set
@@ -51,8 +52,20 @@ class Agreement private constructor(
     var terminationReason = terminationReason; private set
 
     init {
-        input(Regex("^[A-Za-z0-9/._-]{1,64}$").matches(agreementNumber), "agreementNumber") { "Invalid agreement number" }
+        checkNumber(agreementNumber)
     }
+
+    /** The real number (e.g. from the document register) can replace the generated one while the agreement is open. */
+    fun renumber(number: String) {
+        rule(status == AgreementStatus.PENDING_APPROVAL || status == AgreementStatus.APPROVED, "AGREEMENT_CLOSED") {
+            "A ${status.name.lowercase()} agreement cannot be changed"
+        }
+        checkNumber(number)
+        agreementNumber = number
+    }
+
+    private fun checkNumber(number: String) =
+        input(Regex("^[A-Za-z0-9/._-]{1,64}$").matches(number), "agreementNumber") { "Use letters, digits and / . _ - only (at most 64)" }
 
     fun isActiveOn(date: LocalDate) = status == AgreementStatus.APPROVED && period.contains(date)
 

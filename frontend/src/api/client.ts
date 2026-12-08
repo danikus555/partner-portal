@@ -36,18 +36,42 @@ export const accountApi = createClient<accountPaths>({
 accountApi.use(auth)
 
 /** Downloads a protected file with the bearer token and hands it to the browser. */
-export async function downloadFile(path: string, fileName: string) {
+async function fetchFile(path: string): Promise<Blob> {
   const token = tokenProvider()
   const response = await globalThis.fetch(new URL(path, config.apiBaseUrl || window.location.origin), {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
   if (!response.ok) throw new ApiError(response.status)
-  const url = URL.createObjectURL(await response.blob())
+  return response.blob()
+}
+
+export async function downloadFile(path: string, fileName: string) {
+  const url = URL.createObjectURL(await fetchFile(path))
   const link = document.createElement('a')
   link.href = url
   link.download = fileName
   link.click()
   URL.revokeObjectURL(url)
+}
+
+/** Types a browser shows by itself; anything else (DOCX) is downloaded. */
+const VIEWABLE = new Set(['application/pdf', 'image/png', 'image/jpeg'])
+
+/** Opens a PDF or image in a new tab to read it; other files are downloaded. */
+export async function viewFile(path: string, fileName: string, contentType: string) {
+  if (!VIEWABLE.has(contentType)) return downloadFile(path, fileName)
+  // open the tab before the download, otherwise the browser treats it as a pop-up
+  const tab = window.open('', '_blank')
+  try {
+    const blob = await fetchFile(path)
+    const url = URL.createObjectURL(new Blob([blob], { type: contentType }))
+    if (tab) tab.location.href = url
+    else window.location.href = url
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (e) {
+    tab?.close()
+    throw e
+  }
 }
 
 export class ApiError extends Error {

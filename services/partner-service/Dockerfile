@@ -13,7 +13,10 @@ WORKDIR /app
 COPY --from=build /workspace/app.jar app.jar
 USER 10001
 EXPOSE 8080
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -Djava.security.egd=file:/dev/urandom"
+# Sized from the container limit (cloud ready): heap 70 % of the memory limit, the rest for
+# metaspace, threads and buffers. Restart instead of running on after an out-of-memory error.
+ENV JAVA_TOOL_OPTIONS="-XX:InitialRAMPercentage=30 -XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError \
+ -XX:ReservedCodeCacheSize=64m -Xss512k -XX:+UseStringDeduplication -Djava.security.egd=file:/dev/urandom"
 HEALTHCHECK --interval=15s --timeout=3s --start-period=60s --retries=5 \
   CMD wget -qO- http://localhost:8080/actuator/health/readiness | grep -q UP || exit 1
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

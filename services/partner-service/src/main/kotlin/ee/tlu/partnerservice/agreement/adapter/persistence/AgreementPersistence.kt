@@ -67,6 +67,7 @@ class AgreementPersistenceAdapter(private val jpa: AgreementJpaRepository) : Agr
             agreement.createdBy, agreement.createdAt, null, null, null, null,
         )
         target.apply {
+            agreementNumber = agreement.agreementNumber
             documentReference = agreement.documentReference
             validFrom = agreement.period.validFrom
             validUntil = agreement.period.validUntil

@@ -203,6 +203,7 @@ class AccessService(
 
     private fun Agreement.terms() = AgreementTerms(
         id, partnerId, status == AgreementStatus.APPROVED, type == AgreementType.TEACHING, period,
+        cooperation = type == AgreementType.COOPERATION,
     )
 
     companion object {

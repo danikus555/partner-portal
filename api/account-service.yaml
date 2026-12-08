@@ -219,7 +219,7 @@ components:
           minItems: 1
           items:
             type: string
-            enum: [PARTNER, LECTURER, EMPLOYEE, STUDENT]
+            enum: [PARTNER, LECTURER, DEVELOPER, EMPLOYEE, STUDENT]
         entitlements:
           type: array
           maxItems: 20

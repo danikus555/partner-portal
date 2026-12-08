@@ -3,6 +3,7 @@ package ee.tlu.partnerservice.agreement.application
 import ee.tlu.partnerservice.agreement.domain.AgreementDocument
 import ee.tlu.partnerservice.agreement.domain.DocumentDetails
 import ee.tlu.partnerservice.agreement.domain.AgreementStatus
+import ee.tlu.partnerservice.agreement.domain.ArchiveStatus
 import ee.tlu.partnerservice.shared.application.AuditTrail
 import ee.tlu.platform.kernel.Actor
 import ee.tlu.platform.kernel.IdGenerator
@@ -25,11 +26,15 @@ interface AgreementDocumentRepository {
 }
 
 /**
- * Hand-over of documents to the document management system (WebDesktop). Its API is not known yet,
- * so the only adapter today is a disabled one; the connection settings are in portal.webdesktop.*.
+ * Hand-over of documents to the document register (WebDesktop at TLÜ, see portal.document-register.*).
+ * Its API is not known yet, so the only adapter today is one that is not connected.
  */
-fun interface DocumentArchive {
-    /** Returns true when the archive accepted the document. */
+interface DocumentArchive {
+    /** Shown to users, e.g. "WebDesktop". */
+    val name: String
+    /** False until an adapter for the register exists and is enabled. */
+    val connected: Boolean
+    /** Returns true when the register accepted the document. */
     fun send(document: AgreementDocument, content: ByteArray): Boolean
 }
 
@@ -74,14 +79,14 @@ class AgreementDocumentService(
         return documents.findByAgreement(agreementId)
     }
 
-    /** Fills in or corrects the description and the WebDesktop name and link. */
+    /** Fills in or corrects the description and the link. */
     fun describe(id: UUID, details: DocumentDetails, actor: Actor): AgreementDocument {
         val document = documents.findById(id) ?: throw NotFoundException("Document")
         document.describe(details)
         val saved = documents.save(document, null)
         audit.record(
             actor, "DOCUMENT_DETAILS_CHANGED", AGGREGATE, id,
-            mapOf("webDesktopName" to (details.webDesktopName ?: ""), "webDesktopLinked" to "${details.webDesktopUrl != null}"),
+            mapOf("linked" to "${details.link != null}"),
         )
         return saved
     }
@@ -93,11 +98,13 @@ class AgreementDocumentService(
         return DocumentContent(document, bytes)
     }
 
-    /** For the later WebDesktop hand-over; not triggered automatically yet. */
+    /** "Send to document register": hands the file to the document register (WebDesktop) once it is connected. */
     fun sendToArchive(id: UUID, actor: Actor): AgreementDocument {
         val document = documents.findById(id) ?: throw NotFoundException("Document")
+        rule(archive.connected, "DOCUMENT_REGISTER_NOT_CONNECTED") { "${archive.name} is not connected yet" }
+        rule(document.archiveStatus == ArchiveStatus.LOCAL, "ALREADY_SENT") { "The document was already sent to ${archive.name}" }
         val bytes = documents.content(id) ?: throw NotFoundException("Document")
-        if (!archive.send(document, bytes)) return document
+        rule(archive.send(document, bytes), "DOCUMENT_REGISTER_REFUSED") { "${archive.name} did not accept the document; try again later" }
         document.markArchived()
         audit.record(actor, "DOCUMENT_ARCHIVED", AGGREGATE, id)
         return documents.save(document, null)
