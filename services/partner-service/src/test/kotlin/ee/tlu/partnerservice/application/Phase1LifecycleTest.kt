@@ -74,8 +74,22 @@ class Phase1LifecycleTest {
     @Test
     fun `P1_4 an invalid Estonian personal code is rejected and nothing is created`() {
         val agreement = approvedAgreement()
-        assertFailsWith<InvalidInputException> { request(agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31), nationalId = "49403136527") }
+        assertFailsWith<InvalidInputException> { request(agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31), nationalId = "4940313652") }
         assertTrue(world.personsRepo.items.isEmpty())
+    }
+
+    @Test
+    fun `one personal code is one person - another name with the same code is refused`() {
+        val agreement = approvedAgreement()
+        request(agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31))
+        val refused = assertFailsWith<BusinessRuleViolation> {
+            request(agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31), first = "Yoda", email = "yoda@firma.ee")
+        }
+        assertEquals("NATIONAL_ID_IN_USE", refused.code)
+        assertEquals(1, world.personsRepo.items.size)
+        // the same person again (another e-mail) is matched to the existing record
+        val again = request(approvedAgreement("87654321"), LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31), email = "mari@other.ee")
+        assertEquals(IdentityMatchStatus.MATCHED, again.identityMatch)
     }
 
     @Test

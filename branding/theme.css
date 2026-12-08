@@ -4,6 +4,7 @@
  * Fonts: Minion Pro for headings (Times New Roman as the web substitute), Arial for text.
  * Every text colour keeps at least 4.5:1 contrast on its background and borders 3:1 (WCAG 2.1 AA);
  * the ratios are checked in frontend/src/theme.test.ts.
+ * Dark mode: TLÜ dark grey surfaces, black buttons, white text and a white logo.
  * Replace this file to use another organisation's colours.
  */
 :root {
@@ -14,6 +15,9 @@
   --border: #767b80;      /* TLÜ grey #999da1 darkened to 3:1 for input borders */
   --accent: #d0043c;      /* TLÜ design red */
   --accent-text: #ffffff;
+  --button-bg: #d0043c;
+  --button-text: #ffffff;
+  --button-border: #d0043c;
   --danger: #a4262c;
   --ok: #1a6e3f;
   --warn: #7a4f00;
@@ -23,29 +27,38 @@
   --font: Arial, 'Helvetica Neue', Helvetica, sans-serif;
   --heading-font: 'Minion Pro', 'Times New Roman', Times, serif;
 }
+/* Dark: TLÜ dark grey surfaces, black buttons, white text and a white logo. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #101820;        /* TLÜ institute colour (BFM) */
-    --surface: #18222c;
-    --text: #f1f1f1;
-    --muted: #b8bec4;
-    --border: #7d858c;
-    --accent: #ff8fa6;    /* design red lightened to keep 4.5:1 on the dark background */
-    --accent-text: #101820;
-    --danger: #ff9b94; --ok: #7fd9a2; --warn: #f2c063; --focus: #ffd166;
-    --brand-bar: #d0043c;
-    --brand-mark: #ff8fa6;
+    --bg: #262b2c;          /* darker shade of TLÜ dark grey */
+    --surface: #3c4445;     /* TLÜ dark grey, as behind the white logo */
+    --text: #ffffff;
+    --muted: #dfe3e6;
+    --border: #b4babe;
+    --accent: #ffffff;      /* links: white, underlined */
+    --accent-text: #000000;
+    --button-bg: #000000;   /* black buttons with white text */
+    --button-text: #ffffff;
+    --button-border: #b4babe;
+    --danger: #ffb3ad; --ok: #9ae6b4; --warn: #ffd98a; --focus: #ffd166;
+    --brand-bar: #d0043c;   /* the one touch of TLÜ red */
+    --brand-mark: #ffffff;
+    --logo-filter: brightness(0) invert(1);  /* white logo */
   }
 }
 :root[data-theme='dark'] {
-  --bg: #101820;
-  --surface: #18222c;
-  --text: #f1f1f1;
-  --muted: #b8bec4;
-  --border: #7d858c;
-  --accent: #ff8fa6;
-  --accent-text: #101820;
-  --danger: #ff9b94; --ok: #7fd9a2; --warn: #f2c063; --focus: #ffd166;
-  --brand-bar: #d0043c;
-  --brand-mark: #ff8fa6;
+  --bg: #262b2c;          /* darker shade of TLÜ dark grey */
+  --surface: #3c4445;     /* TLÜ dark grey, as behind the white logo */
+  --text: #ffffff;
+  --muted: #dfe3e6;
+  --border: #b4babe;
+  --accent: #ffffff;      /* links: white, underlined */
+  --accent-text: #000000;
+  --button-bg: #000000;   /* black buttons with white text */
+  --button-text: #ffffff;
+  --button-border: #b4babe;
+  --danger: #ffb3ad; --ok: #9ae6b4; --warn: #ffd98a; --focus: #ffd166;
+  --brand-bar: #d0043c;   /* the one touch of TLÜ red */
+  --brand-mark: #ffffff;
+  --logo-filter: brightness(0) invert(1);  /* white logo */
 }

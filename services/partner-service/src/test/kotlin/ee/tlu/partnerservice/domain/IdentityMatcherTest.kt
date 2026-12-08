@@ -37,6 +37,13 @@ class IdentityMatcherTest {
     }
 
     @Test
+    fun `a national id already used by someone with another name is refused`() {
+        val luke = person("Luke", "Skywalker", "luke@rebels.ee", hash = "h1")
+        val result = IdentityMatcher.match(claim("Master", "Yoda", "yoda@rebels.ee", hash = "h1"), listOf(luke))
+        assertEquals(MatchResult.NationalIdTaken(luke.id), result)
+    }
+
+    @Test
     fun `exactly one person with the same e-mail and name is matched`() {
         val existing = person("Mari", "Kask", "mari@firma.ee")
         assertEquals(MatchResult.Matched(existing.id), IdentityMatcher.match(claim("MARI", "kask", "Mari@Firma.ee"), listOf(existing)))

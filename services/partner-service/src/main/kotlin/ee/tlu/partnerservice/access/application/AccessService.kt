@@ -94,6 +94,7 @@ class AccessService(
             is MatchResult.Matched -> Triple(IdentityMatchStatus.MATCHED, identity.linkExisting(match.personId, nationalId).id, emptyList())
             is MatchResult.Ambiguous -> Triple(IdentityMatchStatus.AMBIGUOUS, null, match.candidateIds)
             MatchResult.NoMatch -> Triple(IdentityMatchStatus.NEW_PERSON, identity.create(claim, actor).id, emptyList())
+            is MatchResult.NationalIdTaken -> error("refused by IdentityService.match")
         }
         val request = AccessRequest.create(
             id = ids.newId(),

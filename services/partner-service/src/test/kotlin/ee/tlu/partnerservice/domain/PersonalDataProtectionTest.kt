@@ -57,13 +57,16 @@ class PersonalDataProtectionTest {
     }
 
     @Test
-    fun `Estonian personal codes are checked digit by digit`() {
-        assertTrue(NationalIdentifier.isValidEstonianPersonalCode("49403136526"))
-        assertTrue(NationalIdentifier.isValidEstonianPersonalCode("38001085718"))
-        assertFalse(NationalIdentifier.isValidEstonianPersonalCode("49403136527"))
-        assertFalse(NationalIdentifier.isValidEstonianPersonalCode("79403136526"))
-        assertFalse(NationalIdentifier.isValidEstonianPersonalCode("4940313652"))
-        assertFalse(NationalIdentifier.isValidEstonianPersonalCode("49413136526"))
+    fun `Estonian personal codes need 11 digits, without a check digit so test codes work`() {
+        val ok = { v: String -> runCatching { NationalIdentifier.normalise("EE", v) }.isSuccess }
+        assertTrue(ok("49403136526"))
+        assertTrue(ok("11111111111"))
+        assertTrue(ok("49403136527"))
+        assertFalse(ok("4940313652"))
+        assertFalse(ok("494031365261"))
+        assertFalse(ok("4940313652A"))
+        assertTrue(runCatching { NationalIdentifier.normalise("FI", "010190-123A") }.isSuccess)
+        assertFalse(runCatching { NationalIdentifier.normalise("FIN", "010190-123A") }.isSuccess)
     }
 
     @Test

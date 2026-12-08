@@ -11,6 +11,7 @@ import ee.tlu.platform.kernel.IdGenerator
 import ee.tlu.platform.kernel.Actor
 import ee.tlu.platform.kernel.EmailAddress
 import ee.tlu.platform.kernel.NotFoundException
+import ee.tlu.platform.kernel.BusinessRuleViolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.util.UUID
@@ -45,10 +46,14 @@ class IdentityService(
             claim.nationalIdHash?.let { persons.findByNationalIdHash(it) }?.let(::add)
             addAll(persons.findOverlapping(claim.email, claim.name.firstName, claim.name.lastName))
         }.distinctBy { it.id }
-        return IdentityMatcher.match(claim, candidates)
+        return when (val result = IdentityMatcher.match(claim, candidates)) {
+            is MatchResult.NationalIdTaken -> throw codeInUse()
+            else -> result
+        }
     }
 
     fun create(claim: IdentityClaim, actor: Actor): Person {
+        claim.nationalIdHash?.let { hash -> if (persons.findByNationalIdHash(hash) != null) throw codeInUse() }
         val person = persons.save(Person.create(ids.newId(), claim.name, claim.email, claim.nationalId, clock.instant()))
         audit.record(actor, "PERSON_CREATED", AGGREGATE, person.id)
         return person
@@ -57,7 +62,11 @@ class IdentityService(
     fun linkExisting(personId: UUID, nationalId: ProtectedNationalId?): Person {
         val person = load(personId)
         if (person.isAnonymised) throw NotFoundException("Person")
+        if (nationalId != null && person.nationalIdHash != null && person.nationalIdHash != nationalId.hash) {
+            throw BusinessRuleViolation("NATIONAL_ID_MISMATCH", "This person is registered with another personal code")
+        }
         if (nationalId != null && person.nationalId == null) {
+            persons.findByNationalIdHash(nationalId.hash)?.let { if (it.id != person.id) throw codeInUse() }
             person.attachNationalId(nationalId)
             return persons.save(person)
         }
@@ -77,6 +86,9 @@ class IdentityService(
 
     @Transactional(readOnly = true)
     fun exists(personId: UUID) = persons.findById(personId) != null
+
+    private fun codeInUse() =
+        BusinessRuleViolation("NATIONAL_ID_IN_USE", "This personal code is already registered to another person")
 
     private fun load(id: UUID) = persons.findById(id) ?: throw NotFoundException("Person")
 

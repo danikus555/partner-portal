@@ -37,6 +37,8 @@ tags:
     description: Persons, affiliations and effective entitlements
   - name: Documents
     description: Agreement documents stored by the service (until WebDesktop takes them over)
+  - name: Reports
+    description: Reports on accounts, agreements and companies (JSON, CSV, PDF)
   - name: Audit
     description: Audit trail
   - name: Session
@@ -629,6 +631,60 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/reports/{reportName}:
+    get:
+      tags: [Reports]
+      operationId: getReport
+      summary: Generate a report (JSON)
+      description: |
+        Counts, charts and one table for a period. The partner manager gets people by user name only
+        (no names, e-mails or personal codes); the auditor also gets names, e-mails and masked personal
+        codes. Every generated report is recorded in the audit trail.
+      parameters:
+        - $ref: '#/components/parameters/ReportName'
+        - $ref: '#/components/parameters/ReportPeriod'
+        - $ref: '#/components/parameters/ReportDate'
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportUntil'
+        - $ref: '#/components/parameters/ReportPartner'
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/reports/{reportName}/export:
+    get:
+      tags: [Reports]
+      operationId: exportReport
+      summary: Download a report as CSV, PDF (table and charts) or JSON
+      parameters:
+        - $ref: '#/components/parameters/ReportName'
+        - name: format
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/ReportFormat' }
+        - $ref: '#/components/parameters/ReportPeriod'
+        - $ref: '#/components/parameters/ReportDate'
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportUntil'
+        - $ref: '#/components/parameters/ReportPartner'
+      responses:
+        '200':
+          description: The report file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/audit-events:
     get:
       tags: [Audit]
@@ -669,6 +725,35 @@ components:
       description: OIDC access token (Keycloak locally, Microsoft Entra ID later)
 
   parameters:
+    ReportName:
+      name: reportName
+      in: path
+      required: true
+      description: SUMMARY (all), ACCOUNTS, AGREEMENTS or COMPANIES; add partnerId for one company
+      schema: { $ref: '#/components/schemas/ReportName' }
+    ReportPeriod:
+      name: period
+      in: query
+      description: Calendar WEEK, MONTH or YEAR around `date`, or CUSTOM with `from` and `until`
+      schema: { $ref: '#/components/schemas/ReportPeriod' }
+    ReportDate:
+      name: date
+      in: query
+      description: A day in the wanted week, month or year (default today)
+      schema: { type: string, format: date }
+    ReportFrom:
+      name: from
+      in: query
+      schema: { type: string, format: date }
+    ReportUntil:
+      name: until
+      in: query
+      schema: { type: string, format: date }
+    ReportPartner:
+      name: partnerId
+      in: query
+      description: Only this company
+      schema: { type: string, format: uuid }
     PartnerId:
       name: partnerId
       in: path
@@ -736,6 +821,76 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    ReportName:
+      type: string
+      enum: [SUMMARY, ACCOUNTS, AGREEMENTS, COMPANIES]
+    ReportPeriod:
+      type: string
+      enum: [WEEK, MONTH, YEAR, CUSTOM]
+    ReportFormat:
+      type: string
+      enum: [JSON, CSV, PDF]
+    ReportDetail:
+      type: string
+      description: PSEUDONYMISED for the partner manager (user names only), DETAILED for the auditor
+      enum: [PSEUDONYMISED, DETAILED]
+    ReportMetric:
+      type: object
+      required: [key, label, value]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        value: { type: integer, format: int64 }
+    ReportSlice:
+      type: object
+      required: [label, value]
+      properties:
+        label: { type: string }
+        value: { type: integer, format: int64 }
+    ReportChart:
+      type: object
+      required: [key, title, type, slices]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        type: { type: string, enum: [PIE, BAR] }
+        slices:
+          type: array
+          items: { $ref: '#/components/schemas/ReportSlice' }
+    ReportColumn:
+      type: object
+      required: [key, label]
+      properties:
+        key: { type: string }
+        label: { type: string }
+    Report:
+      type: object
+      required: [id, reportName, title, period, from, until, detail, generatedAt, generatedBy, metrics, charts, columns, rows]
+      properties:
+        id: { type: string, format: uuid }
+        reportName: { $ref: '#/components/schemas/ReportName' }
+        title: { type: string }
+        period: { $ref: '#/components/schemas/ReportPeriod' }
+        from: { type: string, format: date }
+        until: { type: string, format: date }
+        partnerName: { type: string }
+        detail: { $ref: '#/components/schemas/ReportDetail' }
+        generatedAt: { type: string, format: date-time }
+        generatedBy: { type: string }
+        metrics:
+          type: array
+          items: { $ref: '#/components/schemas/ReportMetric' }
+        charts:
+          type: array
+          items: { $ref: '#/components/schemas/ReportChart' }
+        columns:
+          type: array
+          items: { $ref: '#/components/schemas/ReportColumn' }
+        rows:
+          type: array
+          items:
+            type: array
+            items: { type: string }
     Problem:
       type: object
       description: RFC 9457 problem details

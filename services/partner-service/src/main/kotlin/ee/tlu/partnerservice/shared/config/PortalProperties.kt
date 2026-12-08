@@ -9,6 +9,8 @@ import java.time.ZoneId
 @ConfigurationProperties(prefix = "portal")
 data class PortalProperties(
     val timeZone: ZoneId = ZoneId.of("Europe/Tallinn"),
+    /** Organisation name printed on reports (branding is configuration, not code). */
+    val orgName: String = "Tallinn University",
     val security: Security = Security(),
     val identity: Identity = Identity(),
     val accountService: AccountService = AccountService(),

@@ -216,13 +216,69 @@ class PartnerPortalApiIT : IntegrationTestBase() {
             with(manager)
             contentType = MediaType.APPLICATION_JSON
             content = """{"agreementId":"$agreementId","person":{"firstName":"Jaan","lastName":"Tamm","email":"jaan@example.ee",
-                "nationalIdentifier":{"country":"EE","value":"49403136527"}},"affiliations":["PARTNER"],
+                "nationalIdentifier":{"country":"EE","value":"4940313652A"}},"affiliations":["PARTNER"],
                 "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(1)}"}"""
         }.andExpect {
             status { isBadRequest() }
             jsonPath("$.errors[0].field") { value("person.nationalIdentifier.value") }
-            content { string(not(containsString("49403136527"))) }
+            content { string(not(containsString("4940313652A"))) }
         }
+    }
+
+    @Test
+    fun `one personal code belongs to one person, test codes need only 11 digits`() {
+        val agreementId = approvedAgreement(registerPartner("12345611"), "WD-2026-410")
+        fun add(first: String, last: String, email: String) = mvc.post("/api/v1/access-requests") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"agreementId":"$agreementId","person":{"firstName":"$first","lastName":"$last","email":"$email",
+                "nationalIdentifier":{"country":"EE","value":"11111111111"}},"affiliations":["PARTNER"],
+                "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(1)}"}"""
+        }
+        add("Luke", "Skywalker", "luke@rebels.ee").andExpect { status { isCreated() } }
+        add("Master", "Yoda", "yoda@rebels.ee").andExpect {
+            status { isConflict() }
+            jsonPath("$.type") { value("urn:tlu:national-id-in-use") }
+            content { string(not(containsString("Skywalker"))) }
+        }
+    }
+
+    @Test
+    fun `reports as JSON, CSV and PDF - names only for the auditor`() {
+        val agreementId = approvedAgreement(registerPartner("12345622"), "WD-2026-420")
+        mvc.post("/api/v1/access-requests") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"agreementId":"$agreementId","person":{"firstName":"Report","lastName":"Person","email":"report.person@example.ee",
+                "nationalIdentifier":{"country":"EE","value":"44444444444"}},"affiliations":["PARTNER"],
+                "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(1)}"}"""
+        }.andExpect { status { isCreated() } }
+
+        mvc.get("/api/v1/reports/ACCOUNTS?period=YEAR") { with(manager) }.andExpect {
+            status { isOk() }
+            header { string("Cache-Control", containsString("no-store")) }
+            jsonPath("$.detail") { value("PSEUDONYMISED") }
+            jsonPath("$.metrics[0].key") { value("activeAccounts") }
+            content { string(not(containsString("report.person@example.ee"))) }
+        }
+        mvc.get("/api/v1/reports/ACCOUNTS?period=YEAR") { with(auditor) }.andExpect {
+            status { isOk() }
+            jsonPath("$.detail") { value("DETAILED") }
+            content { string(containsString("report.person@example.ee")) }
+            content { string(not(containsString("44444444444"))) }
+        }
+        mvc.get("/api/v1/reports/SUMMARY/export?format=CSV&period=MONTH") { with(manager) }.andExpect {
+            status { isOk() }
+            header { string("Content-Type", containsString("text/csv")) }
+            header { string("Content-Disposition", containsString("attachment")) }
+        }
+        val pdf = mvc.get("/api/v1/reports/AGREEMENTS/export?format=PDF&period=CUSTOM&from=${LocalDate.now().minusDays(7)}&until=${LocalDate.now()}") {
+            with(manager)
+        }.andExpect { status { isOk() }; header { string("Content-Type", "application/pdf") } }.andReturn().response.contentAsByteArray
+        kotlin.test.assertEquals("%PDF", String(pdf.copyOfRange(0, 4)))
+        mvc.get("/api/v1/reports/SUMMARY?period=CUSTOM&from=2026-02-01&until=2026-01-01") { with(manager) }
+            .andExpect { status { isBadRequest() } }
+        mvc.get("/api/v1/reports/SUMMARY").andExpect { status { isUnauthorized() } }
     }
 
     @Test
