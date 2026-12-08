@@ -1,5 +1,7 @@
 package ee.tlu.partnerservice.agreement.adapter.web
 
+import ee.tlu.partnerservice.agreement.domain.DocumentDetails
+import ee.tlu.partnerservice.api.model.DocumentDetailsUpdateDto
 import ee.tlu.partnerservice.agreement.application.AgreementDocumentService
 import ee.tlu.partnerservice.agreement.domain.AgreementDocument
 import ee.tlu.partnerservice.api.DocumentsApi
@@ -22,9 +24,17 @@ import java.util.UUID
 class DocumentController(private val documents: AgreementDocumentService, private val actor: CurrentActor) : DocumentsApi {
     override fun listAgreementDocuments(agreementId: UUID) = ResponseEntity.ok(documents.list(agreementId).map { it.toDto() })
 
-    override fun uploadAgreementDocument(agreementId: UUID, file: MultipartFile, description: String?): ResponseEntity<AgreementDocumentDto> {
-        val saved = documents.upload(agreementId, file.originalFilename, file.bytes, description, actor.get())
+    override fun uploadAgreementDocument(
+        agreementId: UUID, file: MultipartFile, description: String?, webDesktopName: String?, webDesktopUrl: String?,
+    ): ResponseEntity<AgreementDocumentDto> {
+        val details = DocumentDetails.of(description, webDesktopName, webDesktopUrl)
+        val saved = documents.upload(agreementId, file.originalFilename, file.bytes, details, actor.get())
         return ResponseEntity.created(URI.create("/api/v1/documents/${saved.id}/content")).body(saved.toDto())
+    }
+
+    override fun updateDocumentDetails(documentId: UUID, documentDetailsUpdateDto: DocumentDetailsUpdateDto): ResponseEntity<AgreementDocumentDto> {
+        val d = documentDetailsUpdateDto
+        return ResponseEntity.ok(documents.describe(documentId, DocumentDetails.of(d.description, d.webDesktopName, d.webDesktopUrl), actor.get()).toDto())
     }
 
     override fun downloadDocument(documentId: UUID): ResponseEntity<Resource> {
@@ -50,4 +60,6 @@ internal fun AgreementDocument.toDto() = AgreementDocumentDto(
     uploadedAt = uploadedAt.toOffset(),
     archiveStatus = AgreementDocumentDto.ArchiveStatus.forValue(archiveStatus.name),
     description = description,
+    webDesktopName = details.webDesktopName,
+    webDesktopUrl = details.webDesktopUrl,
 )

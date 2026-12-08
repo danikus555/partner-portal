@@ -140,7 +140,7 @@ paths:
     post:
       tags: [Partners]
       operationId: approvePartner
-      summary: Approve a self-registered partner (access approver)
+      summary: Approve a self-registered partner (partner manager)
       parameters: [ { $ref: '#/components/parameters/PartnerId' } ]
       responses:
         '200':
@@ -157,7 +157,7 @@ paths:
     post:
       tags: [Partners]
       operationId: rejectPartner
-      summary: Reject a self-registered partner (access approver)
+      summary: Reject a self-registered partner (partner manager)
       parameters: [ { $ref: '#/components/parameters/PartnerId' } ]
       requestBody:
         required: true
@@ -257,8 +257,8 @@ paths:
       operationId: updateAgreement
       summary: Change validity or responsible person (renewal, P1.6)
       description: |
-        Extending `validUntil` of an APPROVED agreement is a renewal and requires the
-        access approver role. Access grants that ended together with the agreement are
+        Extending `validUntil` of an APPROVED agreement is a renewal (partner manager).
+        Access grants that ended together with the agreement are
         extended to the new end date so that accounts are not suspended needlessly.
       parameters: [ { $ref: '#/components/parameters/AgreementId' } ]
       requestBody:
@@ -282,7 +282,7 @@ paths:
     post:
       tags: [Agreements]
       operationId: approveAgreement
-      summary: Approve an agreement (four-eyes, P1.3)
+      summary: Approve an agreement (partner manager, P1.3)
       parameters: [ { $ref: '#/components/parameters/AgreementId' } ]
       responses:
         '200':
@@ -510,6 +510,8 @@ paths:
       operationId: uploadAgreementDocument
       summary: Upload a signed agreement document (PDF, DOCX, PNG or JPEG)
       description: |
+        Only the file is required; the description and the WebDesktop name and link can be
+        given now or later (PATCH /api/v1/documents/{documentId}).
         Stored in PostgreSQL with metadata and a SHA-256 checksum. The file type is checked from
         its content, not only its name. Deleted after the document retention period
         (`portal.retention.documents`, default 6 months after the agreement ends).
@@ -527,7 +529,13 @@ paths:
                   format: binary
                 description:
                   type: string
+                  maxLength: 500
+                webDesktopName:
+                  type: string
                   maxLength: 200
+                webDesktopUrl:
+                  type: string
+                  maxLength: 500
       responses:
         '201':
           description: Document stored
@@ -540,6 +548,33 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/BadRequest' }
+
+  /api/v1/documents/{documentId}:
+    patch:
+      tags: [Documents]
+      operationId: updateDocumentDetails
+      summary: Fill in or correct the description and the WebDesktop name and link
+      description: Replaces all three fields; an empty or missing field is cleared.
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DocumentDetailsUpdate' }
+      responses:
+        '200':
+          description: Updated document metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgreementDocument' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/v1/documents/{documentId}/content:
     get:
@@ -695,8 +730,8 @@ components:
           $ref: '#/components/schemas/OrganizationType'
         registryCode:
           type: string
-          pattern: '^[0-9]{8}$'
-          description: Estonian business registry code (8 digits, check digit validated)
+          pattern: '^[0-9]{1,10}$'
+          description: Business registry code (registrikood), digits only, up to 10
           example: '12345678'
         name:
           type: string
@@ -962,6 +997,24 @@ components:
           example: [APP-TEACHING-PORTAL]
         validFrom: { type: string, format: date }
         validUntil: { type: string, format: date }
+        additionalAccess: { $ref: '#/components/schemas/AdditionalAccess' }
+    ExternalSystem:
+      type: string
+      description: Other systems the person may need access to
+      enum: [OIS, MOODLE, OTHER]
+    AdditionalAccess:
+      type: object
+      description: |
+        Extra roles, rights or access in other systems. Recorded with the request for the people who
+        grant it; not sent to the account service yet. otherSystems is required when OTHER is chosen.
+      properties:
+        systems:
+          type: array
+          maxItems: 3
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/ExternalSystem' }
+        otherSystems: { type: string, maxLength: 200 }
+        comment: { type: string, maxLength: 1000 }
     PersonSummary:
       type: object
       required: [firstName, lastName, email, nationalIdentifierProvided]
@@ -1003,6 +1056,7 @@ components:
         decidedBy: { type: string }
         decidedAt: { type: string, format: date-time }
         decisionReason: { type: string }
+        additionalAccess: { $ref: '#/components/schemas/AdditionalAccess' }
         version: { type: integer, format: int64 }
     AccessRequestPage:
       type: object
@@ -1086,12 +1140,24 @@ components:
         sizeBytes: { type: integer, format: int64 }
         sha256: { type: string }
         description: { type: string }
+        webDesktopName:
+          type: string
+          description: Name or number of the document in WebDesktop, filled in by hand until the integration exists
+        webDesktopUrl:
+          type: string
+          description: Link to the document in WebDesktop
         uploadedBy: { type: string }
         uploadedAt: { type: string, format: date-time }
         archiveStatus:
           type: string
           description: LOCAL until the WebDesktop connection is configured and the file is sent there
           enum: [LOCAL, SENT_TO_WEBDESKTOP]
+    DocumentDetailsUpdate:
+      type: object
+      properties:
+        description: { type: string, maxLength: 500 }
+        webDesktopName: { type: string, maxLength: 200 }
+        webDesktopUrl: { type: string, maxLength: 500, example: 'https://webdesktop.example.ee/documents/12345' }
 
     # ---------- audit ----------
     AuditEvent:
@@ -1128,4 +1194,4 @@ components:
           type: array
           items:
             type: string
-            enum: [PARTNER_MANAGER, ACCESS_APPROVER, AUDITOR]
+            enum: [PARTNER_MANAGER, AUDITOR]

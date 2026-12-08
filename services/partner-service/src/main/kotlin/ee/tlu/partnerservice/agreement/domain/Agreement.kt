@@ -1,7 +1,6 @@
 package ee.tlu.partnerservice.agreement.domain
 
 import ee.tlu.platform.kernel.Actor
-import ee.tlu.platform.kernel.ForbiddenActionException
 import ee.tlu.platform.kernel.ValidityPeriod
 import ee.tlu.platform.kernel.input
 import ee.tlu.platform.kernel.rule
@@ -22,7 +21,7 @@ data class ValidityChange(val previousUntil: LocalDate, val newUntil: LocalDate)
 
 /**
  * Access-relevant agreement (P1.3). Grants nothing until APPROVED.
- * Approval follows the four-eyes principle: the creator cannot approve.
+ * The partner manager creates and approves it (one role does all confirmations).
  */
 class Agreement private constructor(
     val id: UUID,
@@ -59,27 +58,20 @@ class Agreement private constructor(
 
     fun approve(actor: Actor, now: Instant) {
         rule(status == AgreementStatus.PENDING_APPROVAL, "AGREEMENT_NOT_PENDING") { "Only a pending agreement can be approved" }
-        if (actor.id == createdBy) throw ForbiddenActionException("The creator of an agreement cannot approve it")
         status = AgreementStatus.APPROVED
         approvedBy = actor.id
         approvedAt = now
         approvedVersion = version
     }
 
-    /**
-     * Changes details. Moving the end date of an approved agreement is a renewal or a
-     * shortening and must be done by an approver (checked by the caller's role).
-     */
-    fun change(newUntil: LocalDate?, newResponsible: String?, newDocumentReference: String?, actorIsApprover: Boolean): ValidityChange? {
+    /** Changes details. Moving the end date of an approved agreement is a renewal or a shortening. */
+    fun change(newUntil: LocalDate?, newResponsible: String?, newDocumentReference: String?): ValidityChange? {
         rule(status == AgreementStatus.PENDING_APPROVAL || status == AgreementStatus.APPROVED, "AGREEMENT_CLOSED") {
             "A ${status.name.lowercase()} agreement cannot be changed"
         }
         newResponsible?.let { responsiblePersonId = it }
         newDocumentReference?.let { documentReference = it }
         if (newUntil == null || newUntil == period.validUntil) return null
-        if (status == AgreementStatus.APPROVED && !actorIsApprover) {
-            throw ForbiddenActionException("Only an access approver can change the validity of an approved agreement")
-        }
         val previous = period.validUntil
         period = period.withUntil(newUntil)
         return ValidityChange(previous, newUntil)

@@ -10,19 +10,19 @@ import kotlin.test.assertFailsWith
 
 class RegistryCodeTest {
     @ParameterizedTest
-    @ValueSource(strings = ["12345678", "10137319", "80030185"])
-    fun `accepts registry codes with a valid check digit`(code: String) {
+    @ValueSource(strings = ["12345678", "12345670", "1234567", "80030185", "1", "1234567890"])
+    fun `accepts any number of up to 10 digits, without a check digit`(code: String) {
         assertEquals(code, RegistryCode.of(code).value)
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["12345670", "1234567", "123456789", "1234567a", ""])
-    fun `rejects codes with the wrong format or check digit`(code: String) {
+    @ValueSource(strings = ["12345678901", "1234567a", "12 345", "-123", ""])
+    fun `rejects anything that is not a number of up to 10 digits`(code: String) {
         assertFailsWith<InvalidInputException> { RegistryCode.of(code) }
     }
 
     @Test
     fun `trims surrounding whitespace`() {
-        assertEquals("12345678", RegistryCode.of(" 12345678 ").value)
+        assertEquals("1234567", RegistryCode.of(" 1234567 ").value)
     }
 }

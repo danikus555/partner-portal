@@ -2,6 +2,7 @@ package ee.tlu.partnerservice.access.application
 
 import ee.tlu.partnerservice.access.domain.AccessRequest
 import ee.tlu.partnerservice.access.domain.AccessRequestStatus
+import ee.tlu.partnerservice.access.domain.AdditionalAccess
 import ee.tlu.partnerservice.access.domain.AffiliationType
 import ee.tlu.partnerservice.access.domain.AgreementTerms
 import ee.tlu.partnerservice.access.domain.EffectiveAccessCalculator
@@ -60,6 +61,7 @@ data class CreateAccessRequestCommand(
     val entitlements: Set<String>,
     val validFrom: LocalDate,
     val validUntil: LocalDate,
+    val additionalAccess: AdditionalAccess = AdditionalAccess.NONE,
 ) {
     override fun toString() = "CreateAccessRequestCommand(agreementId=$agreementId, ***)"
 }
@@ -105,6 +107,7 @@ class AccessService(
             period = ValidityPeriod(command.validFrom, command.validUntil),
             actor = actor,
             now = clock.instant(),
+            additionalAccess = command.additionalAccess,
         )
         val saved = requests.save(request)
         audit.record(
@@ -112,6 +115,7 @@ class AccessService(
             mapOf(
                 "agreementId" to "${saved.agreementId}", "identityMatch" to saved.identityMatch.name,
                 "status" to saved.status.name, "validFrom" to "${saved.period.validFrom}", "validUntil" to "${saved.period.validUntil}",
+                "additionalSystems" to saved.additionalAccess.systems.sorted().joinToString(","),
             ),
         )
         log.info("Access request {} created, identity match {}", saved.id, saved.identityMatch)

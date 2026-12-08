@@ -27,11 +27,9 @@ data class PortalProperties(
         val rolesClaim: String = "realm_access.roles",
         val userIdClaim: String = "preferred_username",
         val displayNameClaim: String = "name",
-        /** Provider role or group -> portal role. Both institute roles approve. */
+        /** Provider role or group -> portal role. The partner manager does all confirmations. */
         val roleMapping: Map<String, String> = mapOf(
             "partner-manager" to "PARTNER_MANAGER",
-            "institute-manager" to "ACCESS_APPROVER",
-            "institute-secretary" to "ACCESS_APPROVER",
             "auditor" to "AUDITOR",
         ),
     )

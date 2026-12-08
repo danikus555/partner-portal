@@ -13,15 +13,7 @@
     "realm": [
       {
         "name": "partner-manager",
-        "description": "Contract manager: registers partners, agreements, documents and access requests"
-      },
-      {
-        "name": "institute-manager",
-        "description": "Institute manager: approves partners, agreements and access (four-eyes with the requester)"
-      },
-      {
-        "name": "institute-secretary",
-        "description": "Institute secretary: approves partners, agreements and access (four-eyes with the requester)"
+        "description": "Partner manager: registers partners, agreements and people and confirms them"
       },
       {
         "name": "auditor",
@@ -139,42 +131,6 @@
       ],
       "realmRoles": [
         "partner-manager"
-      ]
-    },
-    {
-      "username": "instmanager",
-      "firstName": "Ingrid",
-      "lastName": "Institute-Manager",
-      "email": "instmanager@tlu.example",
-      "emailVerified": true,
-      "enabled": true,
-      "credentials": [
-        {
-          "type": "password",
-          "value": "instmanager-dev-password",
-          "temporary": false
-        }
-      ],
-      "realmRoles": [
-        "institute-manager"
-      ]
-    },
-    {
-      "username": "secretary",
-      "firstName": "Siret",
-      "lastName": "Secretary",
-      "email": "secretary@tlu.example",
-      "emailVerified": true,
-      "enabled": true,
-      "credentials": [
-        {
-          "type": "password",
-          "value": "secretary-dev-password",
-          "temporary": false
-        }
-      ],
-      "realmRoles": [
-        "institute-secretary"
       ]
     },
     {

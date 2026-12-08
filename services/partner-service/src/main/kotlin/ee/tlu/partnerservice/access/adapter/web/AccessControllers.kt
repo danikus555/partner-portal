@@ -1,5 +1,9 @@
 package ee.tlu.partnerservice.access.adapter.web
 
+import ee.tlu.partnerservice.access.domain.AdditionalAccess
+import ee.tlu.partnerservice.access.domain.ExternalSystem
+import ee.tlu.partnerservice.api.model.AdditionalAccessDto
+import ee.tlu.partnerservice.api.model.ExternalSystemDto
 import ee.tlu.partnerservice.access.application.AccessService
 import ee.tlu.partnerservice.access.application.CreateAccessRequestCommand
 import ee.tlu.partnerservice.access.application.DecisionOutcome
@@ -47,6 +51,9 @@ class AccessRequestController(private val access: AccessService, private val act
                 entitlements = r.requestedEntitlements.orEmpty().toSet(),
                 validFrom = r.validFrom,
                 validUntil = r.validUntil,
+                additionalAccess = r.additionalAccess?.let { a ->
+                    AdditionalAccess.of(a.systems.orEmpty().map { ExternalSystem.valueOf(it.value) }.toSet(), a.otherSystems, a.comment)
+                } ?: AdditionalAccess.NONE,
             ),
             actor.get(),
         )
@@ -137,6 +144,9 @@ internal fun AccessRequest.toDto() = AccessRequestDto(
     createdAt = createdAt.toOffset(),
     version = version,
     candidatePersonIds = candidatePersonIds.takeIf { it.isNotEmpty() },
+    additionalAccess = additionalAccess.takeIf { it.isRequested }?.let { a ->
+        AdditionalAccessDto(a.systems.sorted().map { ExternalSystemDto.forValue(it.name) }.toCollection(LinkedHashSet()), a.otherSystems, a.comment)
+    },
     decidedBy = decidedBy,
     decidedAt = decidedAt?.toOffset(),
     decisionReason = decisionReason,

@@ -1,14 +1,6 @@
-/** Estonian business registry code: 8 digits with a modulus-11 check digit (same rule as the backend). */
+/** Business registry code (registrikood): digits only, up to 10 (same rule as the backend). */
 export function isValidRegistryCode(value: string): boolean {
-  if (!/^[0-9]{8}$/.test(value)) return false
-  const digits = value.slice(0, 7).split('').map(Number)
-  const weighted = (start: number) => digits.reduce((sum, d, i) => sum + d * (start + i), 0) % 11
-  let check = weighted(1)
-  if (check === 10) {
-    check = weighted(3)
-    if (check === 10) check = 0
-  }
-  return check === Number(value[7])
+  return /^[0-9]{1,10}$/.test(value)
 }
 
 export function isValidEmail(value: string): boolean {

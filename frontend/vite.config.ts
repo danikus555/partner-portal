@@ -17,15 +17,21 @@ const branding = {
   },
 }
 
+// Where the services run. Defaults to this machine; the ui-dev container points them at the host.
+const partnerApi = process.env.PARTNER_API_URL ?? 'http://localhost:8080'
+const accountApi = process.env.ACCOUNT_API_URL ?? 'http://localhost:8082'
+
 export default defineConfig({
   plugins: [react(), branding],
   server: {
     port: 5173,
+    // file changes made on the host are not always seen inside a container (Windows, macOS)
+    watch: process.env.VITE_USE_POLLING === 'true' ? { usePolling: true, interval: 300 } : undefined,
     // local development: the same routing as nginx in Docker
     proxy: {
-      '/api/v1/accounts': 'http://localhost:8082',
-      '/api/v1/provisioning': 'http://localhost:8082',
-      '/api': 'http://localhost:8080',
+      '/api/v1/accounts': accountApi,
+      '/api/v1/provisioning': accountApi,
+      '/api': partnerApi,
     },
   },
   test: {

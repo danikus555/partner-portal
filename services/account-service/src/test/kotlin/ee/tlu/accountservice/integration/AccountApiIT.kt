@@ -50,7 +50,7 @@ class AccountApiIT {
 
     private val writer = token("partner-service", "ACCOUNT_WRITER")
     private val auditor = token("auditor1", "AUDITOR")
-    private val approver = token("approver1", "ACCESS_APPROVER")
+    private val approver = token("approver1", "PARTNER_MANAGER")
 
     private fun body(version: Long, from: LocalDate, until: LocalDate) = """
         {"requestId":"${UUID.randomUUID()}","stateVersion":$version,"firstName":"Annika","lastName":"Martinson",
@@ -95,7 +95,7 @@ class AccountApiIT {
     }
 
     @Test
-    fun `only the writer role may write, staff may read, approvers may retry`() {
+    fun `only the writer role may write, staff may read, the manager may retry`() {
         mvc.put("/api/v1/accounts/PARTNER_PORTAL/x/relationships") {
             with(approver); contentType = MediaType.APPLICATION_JSON; content = body(1, LocalDate.now(), LocalDate.now())
         }.andExpect { status { isForbidden() } }

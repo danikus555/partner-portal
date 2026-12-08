@@ -14,8 +14,8 @@ object Fixtures {
     val NOW: Instant = TODAY.atTime(10, 0).toInstant(ZoneOffset.ofHours(2))
 
     val MANAGER = Actor("manager1", setOf(Role.PARTNER_MANAGER))
-    val APPROVER = Actor("approver1", setOf(Role.ACCESS_APPROVER))
-    val MANAGER_AND_APPROVER = Actor("both1", setOf(Role.PARTNER_MANAGER, Role.ACCESS_APPROVER))
+    /** A second partner manager, so that tests show who confirmed what. */
+    val APPROVER = Actor("approver1", setOf(Role.PARTNER_MANAGER))
 
     const val HMAC_SECRET = "0123456789abcdef0123456789abcdef"
     /** base64 of 32 bytes, test only */

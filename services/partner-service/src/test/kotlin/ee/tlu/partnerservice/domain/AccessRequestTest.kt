@@ -2,6 +2,8 @@ package ee.tlu.partnerservice.domain
 
 import ee.tlu.partnerservice.access.domain.AccessRequest
 import ee.tlu.partnerservice.access.domain.AccessRequestStatus
+import ee.tlu.partnerservice.access.domain.AdditionalAccess
+import ee.tlu.partnerservice.access.domain.ExternalSystem
 import ee.tlu.partnerservice.access.domain.AffiliationType
 import ee.tlu.partnerservice.access.domain.AgreementTerms
 import ee.tlu.partnerservice.access.domain.EffectiveAccessCalculator
@@ -9,7 +11,6 @@ import ee.tlu.partnerservice.access.domain.IdentityMatchStatus
 import ee.tlu.partnerservice.access.domain.RequestedPerson
 import ee.tlu.platform.kernel.BusinessRuleViolation
 import ee.tlu.platform.kernel.EmailAddress
-import ee.tlu.platform.kernel.ForbiddenActionException
 import ee.tlu.platform.kernel.InvalidInputException
 import ee.tlu.platform.kernel.PersonName
 import ee.tlu.platform.kernel.ValidityPeriod
@@ -70,19 +71,17 @@ class AccessRequestTest {
     }
 
     @Test
-    fun `manual resolution needs an approver and then waits for approval`() {
+    fun `manual resolution waits for approval afterwards`() {
         val r = request(match = IdentityMatchStatus.AMBIGUOUS, pid = null)
-        assertFailsWith<ForbiddenActionException> { r.resolveIdentity(personId, Fixtures.MANAGER) }
-        r.resolveIdentity(personId, Fixtures.APPROVER)
+        r.resolveIdentity(personId, Fixtures.MANAGER)
         assertEquals(AccessRequestStatus.PENDING_APPROVAL, r.status)
         assertEquals(IdentityMatchStatus.RESOLVED_MANUALLY, r.identityMatch)
     }
 
     @Test
-    fun `requester cannot approve their own request`() {
+    fun `the manager who requested it can approve it`() {
         val r = request()
-        assertFailsWith<ForbiddenActionException> { r.approve(Fixtures.MANAGER, Fixtures.NOW, true) }
-        r.approve(Fixtures.APPROVER, Fixtures.NOW, true)
+        r.approve(Fixtures.MANAGER, Fixtures.NOW, true)
         assertEquals(AccessRequestStatus.APPROVED, r.status)
     }
 
@@ -122,5 +121,28 @@ class AccessRequestTest {
         val access = EffectiveAccessCalculator.calculate(personId, listOf(future), LocalDate.of(2026, 12, 1))
         assertFalse(access.activeNow)
         assertEquals(LocalDate.of(2027, 1, 10), access.nextStart)
+    }
+
+    @Test
+    fun `extra access to other systems is kept with the request and free text goes on anonymisation`() {
+        val extra = AdditionalAccess.of(setOf(ExternalSystem.OIS, ExternalSystem.OTHER), " Zoom ", " Teacher role in ÕIS ")
+        val r = AccessRequest.create(
+            UUID.randomUUID(), terms(), person, IdentityMatchStatus.NEW_PERSON, personId, emptyList(),
+            setOf(AffiliationType.PARTNER), emptySet(), agreementPeriod, Fixtures.MANAGER, Fixtures.NOW, extra,
+        )
+        assertEquals(setOf(ExternalSystem.OIS, ExternalSystem.OTHER), r.additionalAccess.systems)
+        assertEquals("Zoom", r.additionalAccess.otherSystems)
+        assertEquals("Teacher role in ÕIS", r.additionalAccess.comment)
+        r.anonymise()
+        assertEquals(setOf(ExternalSystem.OIS), r.additionalAccess.systems)
+        assertNull(r.additionalAccess.comment)
+        assertNull(r.additionalAccess.otherSystems)
+    }
+
+    @Test
+    fun `choosing another system needs its name`() {
+        assertFailsWith<InvalidInputException> { AdditionalAccess.of(setOf(ExternalSystem.OTHER), " ", null) }
+        assertFailsWith<InvalidInputException> { AdditionalAccess.of(emptySet(), null, "x".repeat(1001)) }
+        assertNull(AdditionalAccess.of(setOf(ExternalSystem.MOODLE), "ignored", null).otherSystems)
     }
 }

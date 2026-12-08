@@ -5,7 +5,6 @@ import ee.tlu.partnerservice.agreement.domain.AgreementStatus
 import ee.tlu.partnerservice.agreement.domain.AgreementType
 import ee.tlu.partnerservice.agreement.domain.SourceSystem
 import ee.tlu.platform.kernel.BusinessRuleViolation
-import ee.tlu.platform.kernel.ForbiddenActionException
 import ee.tlu.platform.kernel.InvalidInputException
 import ee.tlu.platform.kernel.ValidityPeriod
 import ee.tlu.partnerservice.support.Fixtures
@@ -49,9 +48,10 @@ class AgreementTest {
         }
 
         @Test
-        fun `creator cannot approve (four-eyes)`() {
-            val a = agreement(createdBy = Fixtures.MANAGER_AND_APPROVER)
-            assertFailsWith<ForbiddenActionException> { a.approve(Fixtures.MANAGER_AND_APPROVER, Fixtures.NOW) }
+        fun `the manager who created it can approve it`() {
+            val a = agreement(createdBy = Fixtures.MANAGER)
+            a.approve(Fixtures.MANAGER, Fixtures.NOW)
+            assertEquals(AgreementStatus.APPROVED, a.status)
         }
 
         @Test
@@ -63,24 +63,18 @@ class AgreementTest {
     @Nested
     inner class `P1_6 renewal and expiry` {
         @Test
-        fun `approver extends an approved agreement`() {
+        fun `manager extends an approved agreement`() {
             val a = agreement().also { it.approve(Fixtures.APPROVER, Fixtures.NOW) }
-            val change = a.change(LocalDate.of(2027, 12, 31), null, null, actorIsApprover = true)!!
+            val change = a.change(LocalDate.of(2027, 12, 31), null, null)!!
             assertTrue(change.isExtension)
             assertEquals(until, change.previousUntil)
             assertEquals(LocalDate.of(2027, 12, 31), a.period.validUntil)
         }
 
         @Test
-        fun `a manager cannot move the end date of an approved agreement`() {
-            val a = agreement().also { it.approve(Fixtures.APPROVER, Fixtures.NOW) }
-            assertFailsWith<ForbiddenActionException> { a.change(LocalDate.of(2027, 12, 31), null, null, actorIsApprover = false) }
-        }
-
-        @Test
         fun `changing other details returns no validity change`() {
             val a = agreement()
-            assertNull(a.change(null, "TLU-2002", "WD://doc/1", actorIsApprover = false))
+            assertNull(a.change(null, "TLU-2002", "WD://doc/1"))
             assertEquals("TLU-2002", a.responsiblePersonId)
         }
 
@@ -98,7 +92,7 @@ class AgreementTest {
             a.terminate("Contract cancelled", LocalDate.of(2027, 1, 15))
             assertEquals(AgreementStatus.TERMINATED, a.status)
             assertEquals(LocalDate.of(2027, 1, 15), a.period.validUntil)
-            assertFailsWith<BusinessRuleViolation> { a.change(LocalDate.of(2028, 1, 1), null, null, true) }
+            assertFailsWith<BusinessRuleViolation> { a.change(LocalDate.of(2028, 1, 1), null, null) }
         }
     }
 }

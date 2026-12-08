@@ -8,6 +8,17 @@ import { AccessRequestTable } from './AccessRequestTable'
 import { isValidNationalId } from '../validation'
 import { DocumentsSection } from './DocumentsSection'
 
+type ExternalSystem = Schemas['ExternalSystem']
+const SYSTEMS: { value: ExternalSystem; label: string }[] = [
+  { value: 'OIS', label: 'ÕIS' },
+  { value: 'MOODLE', label: 'Moodle' },
+  { value: 'OTHER', label: 'Other' },
+]
+const EMPTY_PERSON = {
+  firstName: '', lastName: '', email: '', nationalIdCountry: 'EE', nationalId: '', lecturer: false, entitlements: '', validFrom: '', validUntil: '',
+  extraAccess: false, systems: [] as ExternalSystem[], otherSystems: '', comment: '',
+}
+
 export function AgreementPage() {
   const { agreementId = '' } = useParams()
   const session = useSession()
@@ -17,9 +28,7 @@ export function AgreementPage() {
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
   const [newUntil, setNewUntil] = useState('')
-  const [person, setPerson] = useState({
-    firstName: '', lastName: '', email: '', nationalIdCountry: 'EE', nationalId: '', lecturer: false, entitlements: '', validFrom: '', validUntil: '',
-  })
+  const [person, setPerson] = useState(EMPTY_PERSON)
 
   const load = useCallback(async () => {
     try {
@@ -73,6 +82,10 @@ export function AgreementPage() {
       setError(person.nationalIdCountry === 'EE' ? 'The Estonian personal code is not valid.' : 'Enter the national identifier and its 2-letter country code.')
       return
     }
+    if (person.extraAccess && person.systems.includes('OTHER') && !person.otherSystems.trim()) {
+      setError('Name the other system.')
+      return
+    }
     void act(async () => {
       const created = unwrap(await api.POST('/api/v1/access-requests', {
         body: {
@@ -85,17 +98,21 @@ export function AgreementPage() {
           requestedEntitlements: person.entitlements.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
           validFrom: person.validFrom,
           validUntil: person.validUntil,
+          additionalAccess: person.extraAccess ? {
+            systems: person.systems,
+            otherSystems: person.systems.includes('OTHER') ? person.otherSystems.trim() : undefined,
+            comment: person.comment.trim() || undefined,
+          } : undefined,
         },
       }))
-      setPerson({ firstName: '', lastName: '', email: '', nationalIdCountry: 'EE', nationalId: '', lecturer: false, entitlements: '', validFrom: '', validUntil: '' })
+      setPerson(EMPTY_PERSON)
       setNotice(created.status === 'MANUAL_REVIEW'
-        ? 'The person partly matches existing records. An approver must resolve the identity before approval.'
-        : 'Access request created; it waits for approval by an access approver.')
+        ? 'The person partly matches existing records. Resolve the identity before approval.'
+        : 'Access request created; confirm it below when ready.')
     })
   }
 
   if (!agreement) return <ErrorBox message={error} />
-  const isApprover = session.hasRole('ACCESS_APPROVER')
   const isManager = session.hasRole('PARTNER_MANAGER')
   const open = agreement.status === 'APPROVED' || agreement.status === 'PENDING_APPROVAL'
 
@@ -103,8 +120,8 @@ export function AgreementPage() {
     <>
       <Section title={`Agreement ${agreement.agreementNumber}`}
         actions={<>
-          {agreement.status === 'PENDING_APPROVAL' && isApprover && <button onClick={approve}>Approve</button>}
-          {open && isApprover && <button className="secondary" onClick={terminate}>Terminate</button>}
+          {agreement.status === 'PENDING_APPROVAL' && isManager && <button onClick={approve}>Approve</button>}
+          {open && isManager && <button className="secondary" onClick={terminate}>Terminate</button>}
         </>}>
         <dl className="facts">
           <dt>Partner</dt><dd>{partner && <Link to={`/staff/partners/${partner.id}`}>{partner.organization.name}</Link>}</dd>
@@ -117,7 +134,7 @@ export function AgreementPage() {
           {agreement.documentReference && (<><dt>Document</dt><dd>{agreement.documentReference}</dd></>)}
           {agreement.terminationReason && (<><dt>Termination reason</dt><dd>{agreement.terminationReason}</dd></>)}
         </dl>
-        {open && (isApprover || (isManager && agreement.status === 'PENDING_APPROVAL')) && (
+        {open && isManager && (
           <form className="inline-form" onSubmit={extend}>
             <Field label="Valid until"><input type="date" value={newUntil} onChange={(e) => setNewUntil(e.target.value)} /></Field>
             <button type="submit" className="secondary">Change validity</button>
@@ -127,12 +144,12 @@ export function AgreementPage() {
         <ErrorBox message={error} />
       </Section>
 
-      <DocumentsSection agreementId={agreementId} canUpload={(isManager || isApprover) && open} onError={setError} download={downloadFile} />
+      <DocumentsSection agreementId={agreementId} canUpload={isManager && open} onError={setError} download={downloadFile} />
 
       <Section title="People and access">
         <AccessRequestTable requests={requests} onChanged={load} onError={setError} />
         {isManager && agreement.status === 'PENDING_APPROVAL' && (
-          <p className="muted">People (with their personal code) can be added here once the agreement is approved.</p>
+          <p className="muted">Approve the agreement above, then add the people (with their personal code) here.</p>
         )}
         {isManager && agreement.status === 'APPROVED' && (
           <>
@@ -144,6 +161,7 @@ export function AgreementPage() {
                 ))}
               </p>
             )}
+            <p className="muted">The person works under this {agreement.agreementType.toLowerCase()} agreement.</p>
             <form className="inline-form" onSubmit={addPerson}>
               <Field label="First name"><input value={person.firstName} onChange={(e) => setPerson({ ...person, firstName: e.target.value })} /></Field>
               <Field label="Last name"><input value={person.lastName} onChange={(e) => setPerson({ ...person, lastName: e.target.value })} /></Field>
@@ -164,6 +182,34 @@ export function AgreementPage() {
               {agreement.agreementType === 'TEACHING' && (
                 <label className="checkbox"><input type="checkbox" checked={person.lecturer} onChange={(e) => setPerson({ ...person, lecturer: e.target.checked })} /><span>Lecturer</span></label>
               )}
+              <div className="full-width">
+                <label className="checkbox">
+                  <input type="checkbox" checked={person.extraAccess} onChange={(e) => setPerson({ ...person, extraAccess: e.target.checked })} />
+                  <span>Add additional roles, rights or access to other systems</span>
+                </label>
+                {person.extraAccess && (
+                  <fieldset className="extra-access">
+                    <legend>Systems</legend>
+                    {SYSTEMS.map((s) => (
+                      <label key={s.value} className="checkbox inline">
+                        <input type="checkbox" checked={person.systems.includes(s.value)} onChange={(e) => setPerson({
+                          ...person,
+                          systems: e.target.checked ? [...person.systems, s.value] : person.systems.filter((v) => v !== s.value),
+                        })} />
+                        <span>{s.label}</span>
+                      </label>
+                    ))}
+                    {person.systems.includes('OTHER') && (
+                      <Field label="Other system(s)">
+                        <input value={person.otherSystems} maxLength={200} required onChange={(e) => setPerson({ ...person, otherSystems: e.target.value })} />
+                      </Field>
+                    )}
+                    <Field label="What is needed (optional)" hint="Roles, rights or courses, in free text">
+                      <textarea value={person.comment} maxLength={1000} rows={3} onChange={(e) => setPerson({ ...person, comment: e.target.value })} />
+                    </Field>
+                  </fieldset>
+                )}
+              </div>
               <button type="submit">Request access</button>
             </form>
           </>

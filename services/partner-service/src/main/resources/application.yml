@@ -80,11 +80,9 @@ portal:
     roles-claim: ${OIDC_ROLES_CLAIM:realm_access.roles}
     user-id-claim: ${OIDC_USER_ID_CLAIM:preferred_username}
     display-name-claim: name
-    # provider role or Entra group -> portal role; the institute manager and secretary approve
+    # provider role or Entra group -> portal role; the partner manager does all confirmations
     role-mapping:
       partner-manager: PARTNER_MANAGER
-      institute-manager: ACCESS_APPROVER
-      institute-secretary: ACCESS_APPROVER
       auditor: AUDITOR
   identity:
     national-id-hmac-secret: ${NATIONAL_ID_HMAC_SECRET:}

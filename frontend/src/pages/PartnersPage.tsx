@@ -30,7 +30,7 @@ export function PartnersPage() {
 
   async function register(e: FormEvent) {
     e.preventDefault()
-    if (!isValidRegistryCode(form.registryCode)) return setError('Registry code must be 8 digits with a valid check digit.')
+    if (!isValidRegistryCode(form.registryCode)) return setError('Registry code must be a number of up to 10 digits.')
     try {
       const result = await api.POST('/api/v1/partners', {
         body: { organization: { type: 'LEGAL_ENTITY', registryCode: form.registryCode, name: form.name }, tluOwnerId: form.tluOwnerId },
@@ -48,7 +48,7 @@ export function PartnersPage() {
       {session.hasRole('PARTNER_MANAGER') && (
         <Section title="Register a partner company">
           <form className="inline-form" onSubmit={register}>
-            <Field label="Registry code"><input value={form.registryCode} maxLength={8} onChange={(e) => setForm({ ...form, registryCode: e.target.value.trim() })} /></Field>
+            <Field label="Registry code"><input value={form.registryCode} inputMode="numeric" maxLength={10} onChange={(e) => setForm({ ...form, registryCode: e.target.value.trim() })} /></Field>
             <Field label="Company name"><input value={form.name} maxLength={200} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
             <Field label={`${config.orgShortName} owner id`}><input value={form.tluOwnerId} maxLength={64} onChange={(e) => setForm({ ...form, tluOwnerId: e.target.value })} /></Field>
             <button type="submit">Register</button>

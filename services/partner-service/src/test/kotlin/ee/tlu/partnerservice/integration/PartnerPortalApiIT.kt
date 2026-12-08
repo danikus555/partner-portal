@@ -30,7 +30,7 @@ class PartnerPortalApiIT : IntegrationTestBase() {
         jwt().jwt { it.subject(user).claim("preferred_username", user) }.authorities(roles.map { SimpleGrantedAuthority("ROLE_$it") })
 
     private val manager = staff("manager1", "PARTNER_MANAGER")
-    private val approver = staff("approver1", "ACCESS_APPROVER")
+    private val approver = staff("approver1", "PARTNER_MANAGER")
     private val auditor = staff("auditor1", "AUDITOR")
 
     private fun ResultActionsDsl.body(): JsonNode = json.readTree(andReturn().response.contentAsString)
@@ -50,9 +50,9 @@ class PartnerPortalApiIT : IntegrationTestBase() {
                 "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(6)}","responsiblePersonId":"TLU-1001"}"""
         }.andExpect { status { isCreated() }; jsonPath("$.status") { value("PENDING_APPROVAL") } }.body()["id"].asString()
 
-        mvc.post("/api/v1/agreements/$id/approve") { with(manager) }.andExpect { status { isForbidden() } }
-        mvc.post("/api/v1/agreements/$id/approve") { with(approver) }
-            .andExpect { status { isOk() }; jsonPath("$.status") { value("APPROVED") }; jsonPath("$.approvedBy") { value("approver1") } }
+        mvc.post("/api/v1/agreements/$id/approve") { with(auditor) }.andExpect { status { isForbidden() } }
+        mvc.post("/api/v1/agreements/$id/approve") { with(manager) }
+            .andExpect { status { isOk() }; jsonPath("$.status") { value("APPROVED") }; jsonPath("$.approvedBy") { value("manager1") } }
         return id
     }
 
@@ -74,9 +74,12 @@ class PartnerPortalApiIT : IntegrationTestBase() {
             contentType = MediaType.APPLICATION_JSON
             content = """{"agreementId":"$agreementId","person":{"firstName":"Mari","lastName":"Kask","email":"mari.kask@example.ee",
                 "nationalIdentifier":{"country":"EE","value":"49403136526"}},"affiliations":["LECTURER"],
-                "requestedEntitlements":["APP-TEACHING-PORTAL"],"validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(3)}"}"""
+                "requestedEntitlements":["APP-TEACHING-PORTAL"],"validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(3)}",
+                "additionalAccess":{"systems":["OIS","MOODLE"],"comment":"Teacher role for course IFI6001"}}"""
         }.andExpect {
             status { isCreated() }
+            jsonPath("$.additionalAccess.systems.length()") { value(2) }
+            jsonPath("$.additionalAccess.comment") { value("Teacher role for course IFI6001") }
             jsonPath("$.status") { value("PENDING_APPROVAL") }
             jsonPath("$.identityMatch") { value("NEW_PERSON") }
             jsonPath("$.person.nationalIdentifierProvided") { value(true) }
@@ -86,7 +89,8 @@ class PartnerPortalApiIT : IntegrationTestBase() {
         val requestId = request["id"].asString()
         val personId = request["person"]["id"].asString()
 
-        val accepted = mvc.post("/api/v1/access-requests/$requestId/approve") { with(approver) }
+        // the same manager who requested it confirms it
+        val accepted = mvc.post("/api/v1/access-requests/$requestId/approve") { with(manager) }
             .andExpect { status { isAccepted() }; jsonPath("$.status") { value("ACCEPTED") } }.body()
         val syncId = accepted["accountSyncId"].asString()
         mvc.get("/api/v1/persons/$personId/entitlements") { with(auditor) }
@@ -133,6 +137,28 @@ class PartnerPortalApiIT : IntegrationTestBase() {
             header { string("Content-Disposition", containsString("attachment")) }
         }
 
+        // WebDesktop name and link are added later, by the manager only
+        val docId = doc["id"].asString()
+        mvc.patch("/api/v1/documents/$docId") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"description":"Signed contract","webDesktopName":"WD-2026-300","webDesktopUrl":"https://wd.example.ee/doc/300"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.webDesktopName") { value("WD-2026-300") }
+            jsonPath("$.webDesktopUrl") { value("https://wd.example.ee/doc/300") }
+        }
+        mvc.patch("/api/v1/documents/$docId") {
+            with(manager)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"webDesktopUrl":"javascript:alert(1)"}"""
+        }.andExpect { status { isBadRequest() }; jsonPath("$.errors[0].field") { value("webDesktopUrl") } }
+        mvc.patch("/api/v1/documents/$docId") {
+            with(auditor)
+            contentType = MediaType.APPLICATION_JSON
+            content = "{}"
+        }.andExpect { status { isForbidden() } }
+
         mvc.multipart("/api/v1/agreements/$agreementId/documents") {
             with(manager)
             file(MockMultipartFile("file", "evil.pdf", "application/pdf", "<html>".toByteArray()))
@@ -161,12 +187,17 @@ class PartnerPortalApiIT : IntegrationTestBase() {
     }
 
     @Test
-    fun `renewal by a manager of an approved agreement is refused`() {
+    fun `the manager renews an approved agreement`() {
         val agreementId = approvedAgreement(registerPartner("14000009"), "WD-2026-200")
         mvc.patch("/api/v1/agreements/$agreementId") {
             with(manager)
             contentType = MediaType.APPLICATION_JSON
             content = """{"validUntil":"${LocalDate.now().plusYears(1)}"}"""
+        }.andExpect { status { isOk() }; jsonPath("$.validUntil") { value("${LocalDate.now().plusYears(1)}") } }
+        mvc.patch("/api/v1/agreements/$agreementId") {
+            with(auditor)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"validUntil":"${LocalDate.now().plusYears(2)}"}"""
         }.andExpect { status { isForbidden() }; content { contentTypeCompatibleWith("application/problem+json") } }
     }
 
@@ -195,7 +226,7 @@ class PartnerPortalApiIT : IntegrationTestBase() {
             contentType = MediaType.APPLICATION_JSON
             content = "{}"
         }.andExpect { status { isForbidden() } }
-        mvc.get("/api/v1/audit-events") { with(manager) }.andExpect { status { isForbidden() } }
+        mvc.get("/api/v1/audit-events") { with(manager) }.andExpect { status { isOk() } }
         mvc.get("/internal/anything") { with(approver) }.andExpect { status { isForbidden() } }
         mvc.get("/actuator/health").andExpect { status { isOk() } }
     }
@@ -205,7 +236,7 @@ class PartnerPortalApiIT : IntegrationTestBase() {
         mvc.post("/api/v1/partners") {
             with(manager)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"organization":{"registryCode":"12345670","name":"X OÜ"},"tluOwnerId":"TLU-1001"}"""
+            content = """{"organization":{"registryCode":"12345678901","name":"X OÜ"},"tluOwnerId":"TLU-1001"}"""
         }.andExpect {
             status { isBadRequest() }
             content { contentTypeCompatibleWith("application/problem+json") }
