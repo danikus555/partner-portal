@@ -46,7 +46,7 @@ class SecurityConfig(private val props: PortalProperties) {
             .addFilterBefore(PublicRateLimitFilter(props.registration.rateLimitPerMinute, problems), BasicAuthenticationFilter::class.java)
             .authorizeHttpRequests { a ->
                 a.requestMatchers(HttpMethod.POST, "/api/v1/public/partner-registrations").permitAll()
-                a.requestMatchers("/actuator/health/**", "/actuator/info", "/openapi.yaml", "/error").permitAll()
+                a.requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/openapi.yaml", "/error").permitAll()
 
                 a.requestMatchers(HttpMethod.GET, "/api/v1/me", "/api/v1/settings").authenticated()
                 a.requestMatchers(HttpMethod.GET, "/api/v1/audit-events").hasAnyRole(auditor, manager)

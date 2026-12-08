@@ -21,6 +21,7 @@ class RestAccountServiceGateway(private val client: RestClient) : AccountService
             "lastName" to snapshot.lastName,
             "serviceSystem" to snapshot.serviceSystem,
             "serviceEnvironment" to snapshot.serviceEnvironment,
+            "partnerName" to snapshot.partnerName,
             "relationships" to snapshot.relationships.map {
                 mapOf(
                     "relationshipId" to it.relationshipId,

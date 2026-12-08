@@ -13,6 +13,7 @@ COPY --from=build /workspace/frontend/dist /usr/share/nginx/html
 # default branding; docker compose mounts ./branding over it
 COPY branding/ /usr/share/nginx/html/branding/
 COPY frontend/docker/default.conf.template /etc/nginx/templates/default.conf.template
+COPY frontend/docker/proxy-headers.inc /etc/nginx/conf.d/proxy-headers.inc
 COPY frontend/docker/40-portal-config.sh /docker-entrypoint.d/40-portal-config.sh
 COPY frontend/docker/15-oidc-origin.envsh /docker-entrypoint.d/15-oidc-origin.envsh
 RUN chmod +x /docker-entrypoint.d/40-portal-config.sh /docker-entrypoint.d/15-oidc-origin.envsh \
@@ -25,6 +26,9 @@ ENV API_UPSTREAM=http://partner-service:8080 \
     OIDC_AUTHORITY=http://localhost:8081/realms/tlu \
     OIDC_CLIENT_ID=partner-portal-ui \
     OIDC_SCOPE="openid profile" \
+    REAL_IP_FROM=172.16.0.0/12 \
+    API_RATE_LIMIT=20r/s \
+    PUBLIC_RATE_LIMIT=10r/m \
     ORG_NAME="Partner portal" \
     ORG_SHORT_NAME="" \
     ORG_LOGO="" \

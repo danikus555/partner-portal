@@ -19,7 +19,7 @@ export interface PortalConfig {
   serviceSystems: string
   /** How a named account is named, e.g. "{firstName}.{lastName}@tlu.ee" (shown as a hint only). */
   namedAccountTemplate: string
-  /** How a service account is named for each system environment, e.g. TEST: "{system}.test.partner@tlu.ee" (hint only). */
+  /** How a service account is named for each system environment, e.g. TEST: "{system}.test.{partner}@tlu.ee" (hint only). */
   serviceAccountTemplates: Partial<Record<'TEST' | 'LIVE', string>>
 }
 

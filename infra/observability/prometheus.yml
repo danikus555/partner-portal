@@ -1,0 +1,12 @@
+# Metrics of the portal services (Micrometer, /actuator/prometheus inside the Docker network).
+global:
+  scrape_interval: 30s
+scrape_configs:
+  - job_name: partner-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["partner-service:8080"]
+  - job_name: account-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["account-service:8082"]

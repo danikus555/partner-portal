@@ -1,5 +1,6 @@
 package ee.tlu.accountservice.application
 
+import ee.tlu.platform.logging.AuditLog
 import ee.tlu.accountservice.domain.AccountStatus
 import ee.tlu.platform.kernel.Actor
 import ee.tlu.platform.kernel.NotFoundException
@@ -38,6 +39,7 @@ class CredentialService(
         try {
             directory.setInitialPassword(name, password)
             log.info("Initial password issued for account {} by {}", account.id, actor.id)
+            AuditLog.record("INITIAL_PASSWORD_ISSUED", actor.id, "Account", account.id.toString())
             return InitialPassword(name, String(password), loginCheckUrl?.takeIf { it.isNotBlank() })
         } finally {
             password.fill('\u0000')

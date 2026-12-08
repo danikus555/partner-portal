@@ -60,6 +60,7 @@ class AccountEntity(
     var createdAt: Instant,
     @Version var version: Long? = null,
     @Enumerated(EnumType.STRING) var serviceEnvironment: PortalEnvironment? = null,
+    var servicePartner: String? = null,
 )
 
 /** Relationship as stored in the JSON column. */
@@ -112,6 +113,7 @@ class AccountPersistenceAdapter(private val jpa: AccountJpaRepository, private v
             accountName = account.accountName
             serviceSystem = account.serviceSystem
             serviceEnvironment = account.serviceEnvironment
+            servicePartner = account.servicePartner
             status = account.status
             statusSince = account.statusSince
             stateVersion = account.stateVersion
@@ -131,7 +133,7 @@ class AccountPersistenceAdapter(private val jpa: AccountJpaRepository, private v
         json.readValue<List<RelationshipJson>>(relationships).map {
             Relationship(it.relationshipId, it.roles.map(AccountRole::valueOf).toSet(), it.entitlements.toSet(), it.validFrom, it.validUntil)
         },
-        appliedRoles.split(), appliedEntitlements.split(), createdAt, version ?: 0, serviceEnvironment,
+        appliedRoles.split(), appliedEntitlements.split(), createdAt, version ?: 0, serviceEnvironment, servicePartner,
     )
 }
 

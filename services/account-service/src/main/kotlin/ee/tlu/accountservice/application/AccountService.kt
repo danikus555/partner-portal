@@ -85,6 +85,8 @@ data class RelationshipSetCommand(
     val serviceSystem: String? = null,
     /** TEST or LIVE system environment of a service account; null uses the portal's environment. */
     val serviceEnvironment: PortalEnvironment? = null,
+    /** Name of the partner organisation a service account is for; it goes into the account name. */
+    val partnerName: String? = null,
 ) {
     override fun toString() = "RelationshipSetCommand(requestId=$requestId, stateVersion=$stateVersion, relationships=${relationships.size})"
 }
@@ -114,7 +116,7 @@ class AccountService(
         if (command.firstName.isBlank() || command.lastName.isBlank()) throw InvalidInputException("firstName", "Names are required")
         val account = accounts.find(source, sourcePersonId)
             ?: accounts.save(Account.open(ids.newId(), source, sourcePersonId, time.today(), clock.instant()))
-        if (!account.replaceRelationships(command.stateVersion, command.firstName, command.lastName, command.relationships, command.serviceSystem, command.serviceEnvironment)) {
+        if (!account.replaceRelationships(command.stateVersion, command.firstName, command.lastName, command.relationships, command.serviceSystem, command.serviceEnvironment, command.partnerName)) {
             log.info("Ignored stale update {} for account {}", command.requestId, account.id)
             return UpdateResult(false, account, null)
         }
@@ -172,7 +174,7 @@ class AccountService(
         if (account.accountName == null) {
             val system = account.serviceSystem
             account.assignName(
-                if (system != null) serviceNames.nameFor(system, accounts::isNameTaken, account.serviceEnvironment)
+                if (system != null) serviceNames.nameFor(system, accounts::isNameTaken, account.serviceEnvironment, account.servicePartner)
                 else names.nameFor(account.firstName, account.lastName, accounts::isNameTaken),
             )
         }

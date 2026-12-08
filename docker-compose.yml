@@ -1,9 +1,15 @@
 # Local MVP stack: PostgreSQL, Keycloak (stand-in OIDC provider until Entra ID is connected),
 # the partner service, the account service and the React portal behind nginx.
 #   cp .env.example .env && docker compose up --build
-#   Portal: http://localhost:3000   Partner API: http://localhost:8080   Account API: http://localhost:8082
-#   Keycloak: http://localhost:8081
-#   Swagger UI: http://localhost:8080/swagger-ui.html and http://localhost:8082/swagger-ui.html
+#   Portal: http://localhost:3000   Keycloak: http://localhost:8081
+#
+# Safe defaults for a server: only the portal (3000) and Keycloak (8081) are published, and only on
+# 127.0.0.1 (BIND_ADDRESS), for a TLS reverse proxy in front (infra/proxy/, docs/SECURITY.md).
+# The service APIs, Swagger UI and the database are not published; docker-compose.dev.yml publishes
+# them for development. Containers run as non-root, read-only, without Linux capabilities.
+#
+# Logs: ./logs/<service>/audit-, activity-, error-ddMMyyyy.log (LOG_HOST_DIR), archived daily into
+# ./logs/<service>/archive/<monthyy>/. Prometheus, Loki and Grafana: --profile observability.
 #
 # Resources (cloud ready): each Java service reserves 256 MB and 0.2 CPU and may use up to 768 MB
 # and 2 CPUs; the JVM sizes its heap from the limit. Every service restarts on failure, has a
@@ -19,6 +25,25 @@ x-java-resources: &java-resources
       cpus: "${JAVA_CPU_RESERVATION:-0.2}"
       memory: ${JAVA_MEMORY_RESERVATION:-256M}
 
+# no privilege escalation, no Linux capabilities
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+# portal log settings shared by both services (see .env.example)
+x-log-env: &log-env
+  LOG_FORMAT: ${LOG_FORMAT:-json}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_ERROR_LEVEL: ${LOG_ERROR_LEVEL:-ERROR}
+  LOG_ZONE: ${LOG_ZONE:-Europe/Tallinn}
+  LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-400}
+  LOG_ARCHIVE_MONTH_FOLDER: ${LOG_ARCHIVE_MONTH_FOLDER:-MMMyy}
+  LOG_SYSLOG_HOST: ${LOG_SYSLOG_HOST:-}
+  LOG_SYSLOG_PORT: ${LOG_SYSLOG_PORT:-514}
+  MANAGEMENT_ENDPOINTS: ${MANAGEMENT_ENDPOINTS:-health,info,prometheus}
+
 x-logging: &logging
   driver: json-file
   options:
@@ -26,6 +51,15 @@ x-logging: &logging
     max-file: "3"
 
 services:
+  # makes the log folder on the host writable for the services (they run as user 10001)
+  logs-init:
+    image: busybox:1.37
+    command: ["sh", "-c", "mkdir -p /logs/partner-service /logs/account-service && chown -R 10001:10001 /logs/partner-service /logs/account-service"]
+    volumes:
+      - ${LOG_HOST_DIR:-./logs}:/logs
+    restart: "no"
+    network_mode: none
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -64,8 +98,10 @@ services:
       - ./infra/keycloak/tlu-realm.json:/opt/keycloak/data/import/tlu-realm.json:ro
       # development directory: accounts ordered in the portal are created here so their login can be tried
       - ./infra/keycloak/partners-realm.json:/opt/keycloak/data/import/partners-realm.json:ro
+    # dev mode (start-dev, in-memory H2, HTTP). For a server see docs/SECURITY.md: production mode
+    # (start --optimized) with its own database, HTTPS hostname, and /admin not reachable from outside.
     ports:
-      - "8081:8080"
+      - "${BIND_ADDRESS:-127.0.0.1}:8081:8080"
     restart: unless-stopped
     logging: *logging
     deploy: *java-resources
@@ -77,7 +113,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      logs-init:
+        condition: service_completed_successfully
     environment:
+      <<: *log-env
+      LOG_DIR: /logs/partner-service
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-partner}
       DB_USER: ${APP_DB_USER:-partner_app}
       DB_PASSWORD: ${APP_DB_PASSWORD}
@@ -106,18 +146,24 @@ services:
       WEBDESKTOP_BASE_URL: ${WEBDESKTOP_BASE_URL:-}
       WEBDESKTOP_USERNAME: ${WEBDESKTOP_USERNAME:-}
       WEBDESKTOP_PASSWORD: ${WEBDESKTOP_PASSWORD:-}
-      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5173
-      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
-    ports:
-      - "8080:8080"
+      # the portal's own address(es), e.g. https://partners.tlu.ee
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      # Swagger UI and /openapi.yaml; off unless set (docker-compose.dev.yml turns it on)
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-false}
+    # not published: the UI proxy (frontend) is the only way in
+    expose:
+      - "8080"
     restart: unless-stopped
     stop_grace_period: 30s
     logging: *logging
     deploy: *java-resources
-    # read-only root file system; uploads are buffered in memory-backed /tmp
+    <<: *hardening
+    # read-only root file system; uploads are buffered in memory-backed /tmp; logs go to the log folder
     read_only: true
     tmpfs:
       - /tmp:size=64m
+    volumes:
+      - ${LOG_HOST_DIR:-./logs}/partner-service:/logs/partner-service
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness | grep -q UP"]
       interval: 15s
@@ -132,7 +178,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      logs-init:
+        condition: service_completed_successfully
     environment:
+      <<: *log-env
+      LOG_DIR: /logs/account-service
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-partner}
       DB_USER: ${ACCOUNT_DB_USER:-account_app}
       DB_PASSWORD: ${ACCOUNT_DB_PASSWORD}
@@ -143,7 +193,7 @@ services:
       OIDC_USER_ID_CLAIM: ${OIDC_USER_ID_CLAIM:-preferred_username}
       # Annika Martinson -> annika.martinson@tlu.ee (set in .env, see .env.example)
       ACCOUNT_NAME_TEMPLATE: ${ACCOUNT_NAME_TEMPLATE:?set ACCOUNT_NAME_TEMPLATE in .env}
-      # service accounts: moodle -> moodle.test.partner@tlu.ee (TEST) or moodle.partner@tlu.ee (LIVE)
+      # service accounts: moodle -> moodle.test.virosoft@tlu.ee (TEST) or moodle.virosoft@tlu.ee (LIVE)
       PORTAL_ENVIRONMENT: ${PORTAL_ENVIRONMENT:-TEST}
       SERVICE_ACCOUNT_NAME_TEMPLATE_TEST: ${SERVICE_ACCOUNT_NAME_TEMPLATE_TEST:?set SERVICE_ACCOUNT_NAME_TEMPLATE_TEST in .env}
       SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE: ${SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE:?set SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE in .env}
@@ -159,7 +209,7 @@ services:
       DIRECTORY_KEYCLOAK_CLIENT_ID: ${DIRECTORY_KEYCLOAK_CLIENT_ID:-account-service-directory}
       DIRECTORY_KEYCLOAK_CLIENT_SECRET: ${DIRECTORY_KEYCLOAK_CLIENT_SECRET:-}
       ACCOUNT_LOGIN_CHECK_URL: ${ACCOUNT_LOGIN_CHECK_URL:-http://localhost:8081/realms/partners/account}
-      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-false}
       VIROSOFT_ENABLED: "false"
       VIROSOFT_BASE_URL: ${VIROSOFT_BASE_URL:-}
       VIROSOFT_USERNAME: ${VIROSOFT_USERNAME:-}
@@ -168,16 +218,19 @@ services:
       OIS_BASE_URL: ${OIS_BASE_URL:-}
       OIS_USERNAME: ${OIS_USERNAME:-}
       OIS_PASSWORD: ${OIS_PASSWORD:-}
-    ports:
-      - "8082:8082"
+    # not published: the UI proxy (frontend) is the only way in
+    expose:
+      - "8082"
     restart: unless-stopped
     stop_grace_period: 30s
     logging: *logging
     deploy: *java-resources
-    # read-only root file system; uploads are buffered in memory-backed /tmp
+    <<: *hardening
     read_only: true
     tmpfs:
       - /tmp:size=64m
+    volumes:
+      - ${LOG_HOST_DIR:-./logs}/account-service:/logs/account-service
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health/readiness | grep -q UP"]
       interval: 15s
@@ -211,10 +264,17 @@ services:
       ACCOUNT_NAME_TEMPLATE: ${ACCOUNT_NAME_TEMPLATE:-}
       SERVICE_ACCOUNT_NAME_TEMPLATE_TEST: ${SERVICE_ACCOUNT_NAME_TEMPLATE_TEST:-}
       SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE: ${SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE:-}
+      # rate limits (nginx syntax) and the address range of the TLS proxy in front
+      API_RATE_LIMIT: ${API_RATE_LIMIT:-20r/s}
+      PUBLIC_RATE_LIMIT: ${PUBLIC_RATE_LIMIT:-10r/m}
+      REAL_IP_FROM: ${REAL_IP_FROM:-172.16.0.0/12}
     volumes:
       - ./branding:/usr/share/nginx/html/branding:ro
+    # 127.0.0.1 by default: put the TLS reverse proxy (infra/proxy/) in front; BIND_ADDRESS=0.0.0.0 only on a closed network
     ports:
-      - "3000:8080"
+      - "${BIND_ADDRESS:-127.0.0.1}:${UI_PORT:-3000}:8080"
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     logging: *logging
     deploy:
@@ -227,5 +287,67 @@ services:
       timeout: 3s
       retries: 3
 
+  # ---- optional: metrics and logs (docker compose --profile observability up -d) ----
+  # Prometheus scrapes /actuator/prometheus of both services; Alloy reads the JSON log files and sends
+  # them to Loki; Grafana shows both (http://localhost:3001, user admin, GRAFANA_ADMIN_PASSWORD).
+  # To use your own servers instead, point LOG_SYSLOG_HOST or your log agent at ./logs (docs/LOGGING.md).
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["observability"]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=${METRICS_RETENTION:-30d}"]
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+    logging: *logging
+    <<: *hardening
+
+  loki:
+    image: grafana/loki:3.5.3
+    profiles: ["observability"]
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./infra/observability/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+    logging: *logging
+    <<: *hardening
+
+  alloy:
+    image: grafana/alloy:v1.10.1
+    profiles: ["observability"]
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data"]
+    environment:
+      LOKI_URL: ${LOKI_URL:-http://loki:3100/loki/api/v1/push}
+    volumes:
+      - ./infra/observability/config.alloy:/etc/alloy/config.alloy:ro
+      - ${LOG_HOST_DIR:-./logs}:/logs:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on: [loki]
+    restart: unless-stopped
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./infra/observability/grafana-datasources.yml:/etc/grafana/provisioning/datasources/portal.yml:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${GRAFANA_PORT:-3001}:3000"
+    depends_on: [prometheus, loki]
+    restart: unless-stopped
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   pgdata:
+  prometheus-data:
+  loki-data:
+  alloy-data:
+  grafana-data:

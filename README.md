@@ -27,9 +27,14 @@ docker compose up --build
 |---|---|
 | http://localhost:3000 | Portal (public self-registration and staff area) |
 | http://localhost:3000/register | Partner self-registration form |
-| http://localhost:8080/openapi.yaml | Partner service API contract |
-| http://localhost:8082/openapi.yaml | Account service API contract |
 | http://localhost:8081 | Keycloak (admin / `KEYCLOAK_ADMIN_PASSWORD`) |
+| `./logs/<service>/` | audit, activity and error log of the day ([docs/LOGGING.md](docs/LOGGING.md)) |
+
+Everything listens on 127.0.0.1 only, and the service APIs are not published at all (the UI proxies them).
+For development with the APIs and Swagger UI on 8080 and 8082:
+`docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
+Before putting the portal on a server read [docs/SECURITY.md](docs/SECURITY.md) and run
+`./scripts/check-security.sh`.
 
 Local staff accounts (realm `tlu`, development only):
 
@@ -226,8 +231,8 @@ CSV cells that could start a spreadsheet formula are escaped.
 
 ### Swagger UI (try the APIs in a browser)
 
-With `API_DOCS_ENABLED=true` (the default in `.env.example`, Docker Compose and the IntelliJ run
-configurations) each service shows its contract with "Try it out":
+With `API_DOCS_ENABLED=true` (set by `docker-compose.dev.yml` and the IntelliJ run configurations;
+off in `.env.example` and plain `docker compose up`) each service shows its contract with "Try it out":
 
 * Account service: http://localhost:8082/swagger-ui.html
 * Partner service: http://localhost:8080/swagger-ui.html
@@ -312,7 +317,7 @@ The roles and access a person can get depend on the agreement type. A SERVICE ag
 relationship and a named account only. TEACHING and COOPERATION offer Lecturer or Developer, with access to other
 systems. A Developer also ticks the TEST and/or LIVE environment and chooses a personal named account or a service
 (machine-to-machine) account. A service account is one account per environment:
-`moodle.test.partner@tlu.ee` for TEST and `moodle.partner@tlu.ee` for LIVE.
+`moodle.test.virosoft@tlu.ee` for TEST and `moodle.virosoft@tlu.ee` for LIVE.
 
 ### One system for any organisation
 
@@ -326,7 +331,7 @@ The partner service, account service and UI hold no organisation in code. TLÜ i
 | Colours and fonts | `branding/theme.css` | TLÜ visual identity |
 | UI languages | `branding/i18n/<lang>.json`, `.env` `UI_LANGUAGES`, `UI_DEFAULT_LANGUAGE` | `et,en`, default `et` |
 | Named accounts | `.env` `ACCOUNT_NAME_TEMPLATE` | `{firstName}.{lastName}@tlu.ee` |
-| Service accounts | `.env` `PORTAL_ENVIRONMENT` (`TEST`/`LIVE`), `SERVICE_ACCOUNT_NAME_TEMPLATE_TEST`, `_LIVE` | `{system}.test.partner@tlu.ee`, `{system}.partner@tlu.ee` |
+| Service accounts | `.env` `PORTAL_ENVIRONMENT` (`TEST`/`LIVE`), `SERVICE_ACCOUNT_NAME_TEMPLATE_TEST`, `_LIVE` | `{system}.test.{partner}@tlu.ee`, `{system}.{partner}@tlu.ee` |
 | Systems offered for service accounts | `.env` `UI_SERVICE_SYSTEMS` | `ois:ÕIS,moodle:Moodle,virosoft:Virosoft` |
 
 Another organisation replaces the `branding/` folder and these `.env` lines; nothing is rebuilt.
@@ -335,7 +340,7 @@ Another organisation replaces the `branding/` folder and these `.env` lines; not
 teaching, cooperation, developer or other work), the manager chooses a *named account*
 (`name.surname@tlu.ee`) or a *service account for a system* (ÕIS, Moodle, Virosoft or another slug).
 A service account is its own account in the account service, named from the TEST or LIVE template,
-e.g. `moodle.test.partner@tlu.ee`; the person stays the responsible user and the account follows the
+e.g. `moodle.test.virosoft@tlu.ee`; the person stays the responsible user and the account follows the
 validity of that one request.
 
 **Languages.** The backend and its API stay in English. The UI's English text is the key, and
@@ -413,12 +418,19 @@ Directory writes go behind the account service's `DirectoryGateway` port; add an
   `nosniff`.
 * **No information leakage**: RFC 9457 problems without stack traces or SQL; the public registration
   endpoint answers the same way whether or not the company exists. Ids are random UUIDs.
-* **Abuse protection**: per-IP rate limit on public endpoints; request body limits at nginx.
-* **Headers**: CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`.
+* **Abuse protection**: per-IP rate limits at nginx (API 20/s, public registration 10/min, 429 above),
+  connection limit, request body and time-out limits.
+* **Headers**: CSP, HSTS over HTTPS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`,
+  `Permissions-Policy`, cross-origin policies, on every response including static files.
+* **Exposure**: only the UI and Keycloak are published, on 127.0.0.1, for a TLS proxy in front
+  (`infra/proxy/Caddyfile`); APIs, Actuator, Swagger and the database stay inside the Docker network.
+* **Deployment**: [docs/SECURITY.md](docs/SECURITY.md) answers what a scan (nmap, Burp, ZAP) finds and lists
+  what to change on a server; `./scripts/check-security.sh` finds development secrets in `.env`.
 * **Swagger UI**: off unless `API_DOCS_ENABLED=true`; it only serves the contract and the UI (with its
   own, looser CSP), every API call still needs a valid token.
 * **Least privilege**: each service has its own non-superuser database role and schema; containers
-  run as non-root; the database is not published from Compose.
+  run as non-root with a read-only file system, no Linux capabilities and `no-new-privileges`;
+  the database is not published from Compose.
 * **Integrity**: optimistic locking on aggregates; the `audit_event` table rejects updates and deletes.
 
 ## GDPR and logging
@@ -436,6 +448,9 @@ Directory writes go behind the account service's `DirectoryGateway` port; add an
 * **Logs at INFO with masking**: e-mails, Estonian personal codes and phone numbers are masked in
   every log line; domain objects with personal data mask themselves in `toString()`. Each line has
   the request id.
+* **Log files**: `logs/<service>/audit-ddMMyyyy.log`, `activity-ddMMyyyy.log` and `error-ddMMyyyy.log`
+  as JSON lines, archived daily into `archive/<monthyy>/`, kept `LOG_RETENTION_DAYS`; they can also go to
+  Loki/Grafana, a syslog server or any log agent. See [docs/LOGGING.md](docs/LOGGING.md).
 
 ## Code quality and resource handling
 

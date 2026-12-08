@@ -1,0 +1,34 @@
+// Grafana Alloy: reads the JSON log files of the portal services and sends them to Loki
+// (LOKI_URL: the bundled Loki, Grafana Cloud or your own). Labels: service, type (audit/activity/error), level.
+local.file_match "portal" {
+  path_targets = [{"__path__" = "/logs/*/*-*.log"}]
+}
+
+loki.source.file "portal" {
+  targets    = local.file_match.portal.targets
+  forward_to = [loki.process.portal.receiver]
+}
+
+loki.process "portal" {
+  stage.regex {
+    source     = "filename"
+    expression = "/logs/(?P<service>[^/]+)/(?P<type>audit|activity|error)-\\d{8}\\.log"
+  }
+  stage.json {
+    expressions = { level = "level", ts = "\"@timestamp\"" }
+  }
+  stage.timestamp {
+    source = "ts"
+    format = "RFC3339Nano"
+  }
+  stage.labels {
+    values = { service = "", type = "", level = "" }
+  }
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = sys.env("LOKI_URL")
+  }
+}

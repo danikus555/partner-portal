@@ -72,7 +72,9 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # add prometheus (MANAGEMENT_ENDPOINTS=health,info,prometheus) for metrics at /actuator/prometheus;
+        # the service port is only reachable inside the Docker network, not through the UI proxy
+        include: ${MANAGEMENT_ENDPOINTS:health,info}
   endpoint:
     health:
       probes:
@@ -85,6 +87,20 @@ logging:
     org.hibernate.SQL: WARN
 
 portal:
+  # Log files (see logback-spring.xml): audit-, activity- and error-ddMMyyyy.log in LOG_DIR, archived daily
+  # into LOG_DIR/archive/<monthyy>/. Personal data is masked in every line.
+  logging:
+    dir: ${LOG_DIR:logs/${spring.application.name}}
+    format: ${LOG_FORMAT:json}
+    level: ${LOG_LEVEL:INFO}
+    error-level: ${LOG_ERROR_LEVEL:ERROR}
+    zone: ${LOG_ZONE:Europe/Tallinn}
+    retention-days: ${LOG_RETENTION_DAYS:400}
+    archive-month-folder: ${LOG_ARCHIVE_MONTH_FOLDER:MMMyy}
+    archive-cron: ${LOG_ARCHIVE_CRON:0 1 0 * * *}
+    # also send every line (JSON, masked) to a syslog server (rsyslog, Graylog, Grafana Alloy, Splunk); empty: off
+    syslog-host: ${LOG_SYSLOG_HOST:}
+    syslog-port: ${LOG_SYSLOG_PORT:514}
   time-zone: Europe/Tallinn
   org-name: ${ORG_NAME:Partner portal}
   security:

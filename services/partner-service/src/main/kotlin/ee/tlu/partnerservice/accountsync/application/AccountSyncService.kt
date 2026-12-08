@@ -39,6 +39,8 @@ data class RelationshipSnapshot(
     val serviceSystem: String? = null,
     /** TEST or LIVE for a service account. */
     val serviceEnvironment: String? = null,
+    /** Name of the partner organisation a service account is for. */
+    val partnerName: String? = null,
 ) {
     override fun toString() = "RelationshipSnapshot(relationships=${relationships.size})"
 }

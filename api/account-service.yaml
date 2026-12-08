@@ -239,7 +239,7 @@ components:
           pattern: '^[a-z0-9-]{1,32}$'
           description: |
             Set for a service account: an account for this system (e.g. moodle) rather than the person's
-            own account, named from the service template (moodle.test.partner@... in TEST, moodle.partner@...
+            own account, named from the service template (moodle.test.virosoft@... in TEST, moodle.virosoft@...
             in LIVE). The names are those of the responsible person.
         serviceEnvironment:
           type: string
@@ -247,6 +247,13 @@ components:
           description: |
             Environment of the system the service account is for. TEST names it from the test template
             (moodle.test.partner@...), LIVE from the live one. Leave empty to use the portal's PORTAL_ENVIRONMENT.
+        partnerName:
+          type: string
+          maxLength: 200
+          description: |
+            Name of the partner organisation a service account is for (e.g. "Virosoft OÜ"). Its short form
+            fills {partner} in the service template: moodle.test.virosoft@tlu.ee. Legal forms such as OÜ or AS
+            are left out.
 
     Relationship:
       type: object
@@ -307,6 +314,9 @@ components:
         serviceEnvironment:
           type: string
           description: TEST or LIVE for a service account ordered for that environment
+        servicePartner:
+          type: string
+          description: The partner organisation a service account is for
         status: { $ref: '#/components/schemas/AccountStatus' }
         statusSince: { type: string, format: date }
         roles:

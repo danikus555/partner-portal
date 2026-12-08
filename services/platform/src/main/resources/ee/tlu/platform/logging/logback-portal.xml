@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Shared log set-up of the portal services. Included by each service's logback-spring.xml.
+
+  Console: readable text for `docker compose logs`.
+  Files in LOG_DIR (default logs/<service>), one per type and day:
+    audit-ddMMyyyy.log     who did what: decisions, approvals, accounts, passwords issued (never the password)
+    activity-ddMMyyyy.log  everything the service does (INFO and up), with requestId to follow one request
+    error-ddMMyyyy.log     errors only (LOG_ERROR_LEVEL, default ERROR), with stack traces
+  LOG_FORMAT json (default, one JSON object per line for Loki/Elastic/Graylog/jq) or text.
+  Personal data is masked in every line (MaskingConverter / MaskedJsonEncoder).
+  Earlier days are moved to LOG_DIR/archive/<monthyy>/ as .gz by LogArchiver (daily, 00:01).
+-->
+<included>
+    <conversionRule conversionWord="maskedMsg" class="ee.tlu.platform.logging.MaskingConverter"/>
+    <springProperty scope="context" name="SERVICE" source="spring.application.name" defaultValue="app"/>
+    <springProperty scope="context" name="LOG_DIR" source="portal.logging.dir" defaultValue="logs"/>
+    <springProperty scope="context" name="LOG_FORMAT" source="portal.logging.format" defaultValue="json"/>
+    <springProperty scope="context" name="LOG_ZONE" source="portal.logging.zone" defaultValue="Europe/Tallinn"/>
+    <springProperty scope="context" name="LOG_LEVEL" source="portal.logging.level" defaultValue="INFO"/>
+    <springProperty scope="context" name="LOG_ERROR_LEVEL" source="portal.logging.error-level" defaultValue="ERROR"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%thread] [req=%X{requestId:-}] %logger{36} - %maskedMsg %kvp%n%nopex</pattern>
+        </encoder>
+    </appender>
+
+    <appender name="ACTIVITY" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/activity-%d{ddMMyyyy, ${LOG_ZONE}}.log</fileNamePattern>
+        </rollingPolicy>
+        <encoder class="ee.tlu.platform.logging.MaskedJsonEncoder">
+            <service>${SERVICE}</service>
+            <zone>${LOG_ZONE}</zone>
+            <format>${LOG_FORMAT}</format>
+        </encoder>
+    </appender>
+
+    <appender name="ERROR" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>${LOG_ERROR_LEVEL}</level>
+        </filter>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/error-%d{ddMMyyyy, ${LOG_ZONE}}.log</fileNamePattern>
+        </rollingPolicy>
+        <encoder class="ee.tlu.platform.logging.MaskedJsonEncoder">
+            <service>${SERVICE}</service>
+            <zone>${LOG_ZONE}</zone>
+            <format>${LOG_FORMAT}</format>
+        </encoder>
+    </appender>
+
+    <appender name="AUDIT_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/audit-%d{ddMMyyyy, ${LOG_ZONE}}.log</fileNamePattern>
+        </rollingPolicy>
+        <encoder class="ee.tlu.platform.logging.MaskedJsonEncoder">
+            <service>${SERVICE}</service>
+            <zone>${LOG_ZONE}</zone>
+            <format>${LOG_FORMAT}</format>
+        </encoder>
+    </appender>
+</included>
