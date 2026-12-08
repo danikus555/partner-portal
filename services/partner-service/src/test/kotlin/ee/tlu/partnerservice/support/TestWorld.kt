@@ -53,7 +53,7 @@ class TestWorld(start: LocalDate = Fixtures.TODAY) {
     )
     val identity = IdentityService(personsRepo, audit, clock, ids)
     val accounts = AccountSyncService(
-        syncsRepo, AccessRelationshipSource(requestsRepo, identity), accountService, clock, ids,
+        syncsRepo, AccessRelationshipSource(requestsRepo, identity) { partnersRepo.findById(it)?.name }, accountService, clock, ids,
         AccountSyncSettings(3, Duration.ofMinutes(1), 50),
     )
     val access = AccessService(requestsRepo, agreements, identity, vault, accounts, audit, clock, ids)

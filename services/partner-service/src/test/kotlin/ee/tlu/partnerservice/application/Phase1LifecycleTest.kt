@@ -157,6 +157,8 @@ class Phase1LifecycleTest {
         val serviceCall = world.accountService.lastFor(service.id)
         assertEquals("moodle", serviceCall.serviceSystem)
         assertEquals("TEST", serviceCall.serviceEnvironment)
+        assertNotNull(serviceCall.partnerName)
+        assertEquals(world.partnersRepo.findById(service.partnerId)?.name, serviceCall.partnerName)
         assertEquals(listOf(service.id.toString()), serviceCall.relationships.map { it.relationshipId })
         assertNotNull(world.access.serviceAccount(world.access.get(service.id)))
 

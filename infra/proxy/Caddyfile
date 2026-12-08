@@ -1,0 +1,35 @@
+# TLS reverse proxy in front of the portal (Caddy gets and renews Let's Encrypt certificates).
+# Replace the host names; run Caddy on the host or as a container next to the stack:
+#   caddy run --config infra/proxy/Caddyfile
+# Only ports 80 and 443 are open on the server firewall; the stack listens on 127.0.0.1.
+
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+(security) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+		-Via
+	}
+}
+
+partners.example.org {
+	import security
+	encode gzip
+	reverse_proxy 127.0.0.1:3000
+}
+
+# Keycloak: login pages for users; the admin console and metrics are not reachable from outside
+# (use an SSH tunnel to 127.0.0.1:8081 for administration). Not needed once Entra ID is used.
+auth.example.org {
+	import security
+	@blocked path /admin* /metrics* /health*
+	respond @blocked 404
+	reverse_proxy 127.0.0.1:8081 {
+		header_up X-Forwarded-Proto https
+	}
+}

@@ -17,6 +17,8 @@ import java.util.UUID
 class AccessRelationshipSource(
     private val requests: AccessRequestRepository,
     private val identity: IdentityService,
+    /** Name of a partner organisation by id; a service account name shows whom it is for. */
+    private val partnerNames: (UUID) -> String? = { null },
 ) : RelationshipSource {
     override fun snapshot(personId: UUID): RelationshipSnapshot? {
         val person = identity.find(personId) ?: return serviceSnapshot(personId)
@@ -31,7 +33,10 @@ class AccessRelationshipSource(
         val request = requests.findById(requestId)?.takeIf { it.isServiceAccount } ?: return null
         val relationships = if (request.status == AccessRequestStatus.APPROVED) listOf(request.toItem()) else emptyList()
         val name = request.requestedPerson.name
-        return RelationshipSnapshot(name.firstName, name.lastName, relationships, request.serviceSystem, request.serviceEnvironment?.name)
+        return RelationshipSnapshot(
+            name.firstName, name.lastName, relationships, request.serviceSystem, request.serviceEnvironment?.name,
+            partnerNames(request.partnerId),
+        )
     }
 
     private fun AccessRequest.toItem() = RelationshipItem(

@@ -30,6 +30,7 @@ import ee.tlu.partnerservice.shared.application.AuditTrail
 import ee.tlu.partnerservice.shared.application.DomainEventPublisher
 import ee.tlu.platform.kernel.IdGenerator
 import ee.tlu.platform.web.ApiDocsConfig
+import ee.tlu.platform.logging.LoggingConfig
 import ee.tlu.platform.web.PlatformWebConfig
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.ApplicationEventPublisher
@@ -51,7 +52,7 @@ import java.time.Clock
  * wired here so that the inner layers stay independent of Spring.
  */
 @Configuration
-@Import(PlatformWebConfig::class, ApiDocsConfig::class)
+@Import(PlatformWebConfig::class, ApiDocsConfig::class, LoggingConfig::class)
 class ApplicationConfig(private val props: PortalProperties) {
     @Bean fun clock(): Clock = Clock.system(props.timeZone)
 
@@ -119,9 +120,9 @@ class ApplicationConfig(private val props: PortalProperties) {
     @Bean
     fun accountSyncService(
         syncs: AccountSyncRepository, requests: AccessRequestRepository, identity: IdentityService,
-        gateway: AccountServiceGateway, clock: Clock, ids: IdGenerator,
+        gateway: AccountServiceGateway, clock: Clock, ids: IdGenerator, partners: PartnerRepository,
     ) = AccountSyncService(
-        syncs, AccessRelationshipSource(requests, identity), gateway, clock, ids,
+        syncs, AccessRelationshipSource(requests, identity) { partners.findById(it)?.name }, gateway, clock, ids,
         AccountSyncSettings(props.accountService.maxAttempts, props.accountService.retryBaseDelay, props.accountService.batchSize),
     )
 

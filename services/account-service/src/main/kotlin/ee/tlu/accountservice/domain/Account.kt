@@ -62,6 +62,7 @@ class Account private constructor(
     accountName: String?,
     serviceSystem: String?,
     serviceEnvironment: PortalEnvironment?,
+    servicePartner: String?,
     status: AccountStatus,
     statusSince: LocalDate,
     stateVersion: Long,
@@ -79,6 +80,8 @@ class Account private constructor(
     val isServiceAccount get() = serviceSystem != null
     /** TEST or LIVE environment of the system a service account is for; null means the portal's own environment. */
     var serviceEnvironment = serviceEnvironment; private set
+    /** The partner organisation a service account is for (its name is part of the account name). */
+    var servicePartner = servicePartner; private set
     var status = status; private set
     var statusSince = statusSince; private set
     var stateVersion = stateVersion; private set
@@ -92,6 +95,7 @@ class Account private constructor(
     /** Replaces this source's relationships. Returns false when [version] is older than what is stored. */
     fun replaceRelationships(
         version: Long, first: String, last: String, items: List<Relationship>, system: String? = null, environment: PortalEnvironment? = null,
+        partner: String? = null,
     ): Boolean {
         if (version <= stateVersion) return false
         if (system != null && !SYSTEM.matches(system)) throw InvalidInputException("serviceSystem", "Lower-case letters, digits or '-', up to 32")
@@ -100,6 +104,7 @@ class Account private constructor(
         if (accountName != null && system != null && environment != serviceEnvironment) {
             throw InvalidInputException("serviceEnvironment", "The environment of a service account cannot change")
         }
+        if (partner != null && partner.length > MAX_PARTNER_NAME) throw InvalidInputException("partnerName", "At most $MAX_PARTNER_NAME characters")
         if (system == null && environment != null) throw InvalidInputException("serviceEnvironment", "Only a service account has an environment")
         if (items.size > MAX_RELATIONSHIPS) throw InvalidInputException("relationships", "At most $MAX_RELATIONSHIPS relationships")
         if (items.map { it.relationshipId }.toSet().size != items.size) {
@@ -110,6 +115,7 @@ class Account private constructor(
         lastName = last.trim()
         serviceSystem = system
         serviceEnvironment = environment
+        servicePartner = if (system != null) partner?.trim()?.takeIf { it.isNotEmpty() } ?: servicePartner else null
         relationships = items.sortedBy { it.relationshipId }
         return true
     }
@@ -163,11 +169,12 @@ class Account private constructor(
         const val MAX_RELATIONSHIPS = 50
         const val DELETED = "DELETED"
         private val SOURCE_ID = Regex("^[A-Za-z0-9._-]{1,64}$")
+        const val MAX_PARTNER_NAME = 200
         private val SYSTEM = Regex("^[a-z0-9-]{1,32}$")
 
         fun open(id: UUID, source: SourceSystem, sourcePersonId: String, today: LocalDate, now: Instant): Account {
             if (!SOURCE_ID.matches(sourcePersonId)) throw InvalidInputException("sourcePersonId", "Invalid source person id")
-            return Account(id, source, sourcePersonId, "", "", null, null, null, AccountStatus.NONE, today, Long.MIN_VALUE, emptyList(), emptySet(), emptySet(), now, 0)
+            return Account(id, source, sourcePersonId, "", "", null, null, null, null, AccountStatus.NONE, today, Long.MIN_VALUE, emptyList(), emptySet(), emptySet(), now, 0)
         }
 
         fun restore(
@@ -175,8 +182,9 @@ class Account private constructor(
             serviceSystem: String?, status: AccountStatus, statusSince: LocalDate, stateVersion: Long, relationships: List<Relationship>,
             appliedRoles: Set<String>, appliedEntitlements: Set<String>, createdAt: Instant, version: Long,
             serviceEnvironment: PortalEnvironment? = null,
+            servicePartner: String? = null,
         ) = Account(
-            id, source, sourcePersonId, firstName, lastName, accountName, serviceSystem, serviceEnvironment, status, statusSince, stateVersion, relationships,
+            id, source, sourcePersonId, firstName, lastName, accountName, serviceSystem, serviceEnvironment, servicePartner, status, statusSince, stateVersion, relationships,
             appliedRoles, appliedEntitlements, createdAt, version,
         )
     }

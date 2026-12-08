@@ -243,6 +243,7 @@ class PartnerPortalApiIT : IntegrationTestBase() {
         val sent = accountService.calls.last { it.personId.toString() == requestId }
         kotlin.test.assertEquals("moodle", sent.snapshot.serviceSystem)
         kotlin.test.assertEquals("LIVE", sent.snapshot.serviceEnvironment)
+        kotlin.test.assertEquals("Matemaatika OÜ", sent.snapshot.partnerName)
         mvc.get("/api/v1/access-requests/$requestId") { with(auditor) }.andExpect {
             jsonPath("$.serviceAccount.accountStatus") { value("ACTIVE") }
             jsonPath("$.serviceAccount.syncPending") { value(false) }

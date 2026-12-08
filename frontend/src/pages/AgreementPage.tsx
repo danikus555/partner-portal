@@ -83,10 +83,28 @@ export function accessRequestBodies(agreementId: string, type: Schemas['Agreemen
   }]
 }
 
-/** The account name the account service would give, e.g. "{system}.test.partner@tlu.ee" -> "moodle.test.partner@tlu.ee". Only a hint. */
+/** The account name the account service would give, e.g. "{system}.test.{partner}@tlu.ee" -> "moodle.test.virosoft@tlu.ee". Only a hint. */
 export function accountExample(template: string, values: Record<string, string>): string {
   if (!template) return ''
   return template.replace(/\{(\w+)\}/g, (m, k: string) => (values[k] ?? m)).toLowerCase().replace(/\s+/g, '')
+}
+
+const LEGAL_FORMS = new Set(['ou', 'as', 'mtu', 'sa', 'tu', 'uu', 'fie', 'ky', 'oy', 'oyj', 'ab', 'ltd', 'llc', 'inc', 'gmbh', 'ag', 'sia', 'uab', 'plc', 'bv', 'nv'])
+
+/** Short form of a partner organisation in a service account name, as the account service makes it: "Virosoft OÜ" -> "virosoft". */
+export function partnerSlug(name?: string): string {
+  if (!name?.trim()) return 'partner'
+  const words = name.toLowerCase().normalize('NFD').replace(/\p{M}+/gu, '')
+    .replace(/[.,&/_\s]+/g, '-').replace(/[^a-z0-9-]/g, '').split('-').filter(Boolean)
+  const kept = words.filter((w) => !LEGAL_FORMS.has(w))
+  const use = kept.length ? kept : words
+  if (!use.length) return 'partner'
+  let slug = use[0].slice(0, 24)
+  for (const w of use.slice(1)) {
+    if (slug.length + 1 + w.length > 24) break
+    slug += '-' + w
+  }
+  return slug
 }
 
 /** Someone the portal already knows for this partner: a contact person or a person the partner proposed. */
@@ -189,7 +207,7 @@ export function AgreementPage() {
   const serviceSystem = serviceSystemOf(person)
   const namedExample = accountExample(config.namedAccountTemplate, { firstName: person.firstName || t('name'), lastName: person.lastName || t('surname') })
   const serviceExamples = ENVIRONMENTS.filter((env) => person.environments.includes(env))
-    .map((env) => accountExample(config.serviceAccountTemplates[env] ?? '', { system: serviceSystem || t('system') }))
+    .map((env) => accountExample(config.serviceAccountTemplates[env] ?? '', { system: serviceSystem || t('system'), partner: partnerSlug(partner?.organization.name) }))
     .filter(Boolean)
 
   const addPerson = (e: FormEvent) => {

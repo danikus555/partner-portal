@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import et from '../../branding/i18n/et.json'
 import { setTranslations, t } from './i18n'
 import { parseServiceSystems } from './config'
-import { accountExample } from './pages/AgreementPage'
+import { accountExample, partnerSlug } from './pages/AgreementPage'
 
 // every source file of the UI, to find the texts given to t()
 const sources = import.meta.glob(['./**/*.ts', './**/*.tsx', '!./**/*.test.*', '!./**/*.d.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
@@ -44,7 +44,11 @@ describe('service accounts', () => {
   })
 
   it('shows the account name the templates give', () => {
-    expect(accountExample('{system}.test.partner@tlu.ee', { system: 'moodle' })).toBe('moodle.test.partner@tlu.ee')
+    expect(accountExample('{system}.test.{partner}@tlu.ee', { system: 'moodle', partner: partnerSlug('Virosoft OÜ') })).toBe('moodle.test.virosoft@tlu.ee')
+    expect(partnerSlug('AS Tallinna Vesi')).toBe('tallinna-vesi')
+    expect(partnerSlug('Tartu Ülikool')).toBe('tartu-ulikool')
+    expect(partnerSlug('')).toBe('partner')
+    expect(partnerSlug('DevOps 68909398 Cooperation Partners OÜ')).toBe('devops-68909398')
     expect(accountExample('{firstName}.{lastName}@tlu.ee', { firstName: 'Mari', lastName: 'Kask' })).toBe('mari.kask@tlu.ee')
     expect(accountExample('', { system: 'moodle' })).toBe('')
   })

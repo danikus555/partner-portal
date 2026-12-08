@@ -159,6 +159,25 @@ class AccountServiceTest {
     }
 
     @Test
+    fun `a service account name shows the partner organisation it is for`() {
+        val named = AccountService(
+            InMemoryAccounts(), InMemoryJobs(clock), AccountNameTemplate("{firstName}.{lastName}@tlu.ee"),
+            ServiceAccountNameTemplate(PortalEnvironment.TEST, "{system}.test.{partner}@tlu.ee", "{system}.{partner}@tlu.ee"),
+            AccountClock(clock, settings), clock, IdGenerator.RANDOM, settings,
+        )
+        fun service(id: String, partner: String?, env: PortalEnvironment) = named.putRelationships(
+            SourceSystem.PARTNER_PORTAL, id,
+            RelationshipSetCommand(UUID.randomUUID(), ++version, "Annika", "Martinson", listOf(rel("r-$id", day, day.plusDays(60))), "moodle", env, partner),
+        ).account
+        val test = service("p1", "Virosoft OÜ", PortalEnvironment.TEST)
+        assertEquals("moodle.test.virosoft@tlu.ee", test.accountName)
+        assertEquals("Virosoft OÜ", test.servicePartner)
+        assertEquals("moodle.virosoft@tlu.ee", service("p2", "Virosoft OÜ", PortalEnvironment.LIVE).accountName)
+        assertEquals("moodle.tartu-ulikool@tlu.ee", service("p3", "Tartu Ülikool", PortalEnvironment.LIVE).accountName)
+        assertEquals("moodle.virosoft2@tlu.ee", service("p4", "AS Virosoft", PortalEnvironment.LIVE).accountName)
+    }
+
+    @Test
     fun `a stale update changes nothing and the request id becomes the job id`() {
         val requestId = UUID.randomUUID()
         val first = service.putRelationships(SourceSystem.PARTNER_PORTAL, "p1", RelationshipSetCommand(requestId, 10, "Annika", "Martinson", listOf(rel("r1", day, day.plusDays(60)))))

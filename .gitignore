@@ -3,3 +3,6 @@
 .DS_Store
 .idea/
 .vscode/
+
+# log files of the services (docker compose mounts ./logs; see docs/LOGGING.md)
+logs/

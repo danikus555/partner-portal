@@ -1,5 +1,6 @@
 package ee.tlu.accountservice.application
 
+import ee.tlu.platform.logging.AuditLog
 import ee.tlu.accountservice.domain.JobStatus
 import ee.tlu.accountservice.domain.ProvisioningAction
 import ee.tlu.accountservice.domain.ProvisioningJob
@@ -90,9 +91,17 @@ class ProvisioningService(
             )
             job.confirm(now)
             log.info("Provisioning job {} confirmed by {}", job.id, directory.target)
+            AuditLog.record(
+                "ACCOUNT_${job.action}", "system", "Account", account.id.toString(),
+                mapOf("job" to job.id.toString(), "target" to directory.target, "status" to (if (job.desiredEnabled) "ENABLED" else "DISABLED")),
+            )
         } catch (e: Exception) {
             job.fail(e.javaClass.simpleName + ": " + (e.message ?: ""), now, settings.maxAttempts, settings.retryBaseDelay)
-            log.warn("Provisioning job {} failed (attempt {}), status {}", job.id, job.attempts, job.status)
+            if (job.status == JobStatus.DEAD_LETTER) {
+                log.error("Provisioning job {} failed for good after {} attempts: {}", job.id, job.attempts, e.javaClass.simpleName)
+            } else {
+                log.warn("Provisioning job {} failed (attempt {}), status {}", job.id, job.attempts, job.status)
+            }
         }
         jobs.save(job)
     }

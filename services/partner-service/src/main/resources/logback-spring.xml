@@ -1,19 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  INFO level by default. Every message passes through MaskingConverter (%maskedMsg),
-  which masks e-mails, Estonian personal codes and phone numbers. Exceptions are included
-  inside %maskedMsg so stack traces are masked too.
+  Console plus daily audit-, activity- and error-ddMMyyyy.log files in LOG_DIR; personal data is masked
+  in every line. The set-up is shared: ee/tlu/platform/logging/logback-portal.xml in the platform module.
+  Tests (profile "test") log to the console only.
 -->
 <configuration>
-    <conversionRule conversionWord="maskedMsg" class="ee.tlu.platform.logging.MaskingConverter"/>
+    <include resource="ee/tlu/platform/logging/logback-portal.xml"/>
 
-    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder>
-            <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%thread] [req=%X{requestId:-}] %logger{36} - %maskedMsg%n%nopex</pattern>
-        </encoder>
-    </appender>
+    <springProfile name="test">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
 
-    <root level="INFO">
-        <appender-ref ref="CONSOLE"/>
-    </root>
+    <springProfile name="!test">
+        <logger name="AUDIT" level="INFO" additivity="false">
+            <appender-ref ref="AUDIT_FILE"/>
+            <appender-ref ref="CONSOLE"/>
+        </logger>
+        <root level="${LOG_LEVEL}">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="ACTIVITY"/>
+            <appender-ref ref="ERROR"/>
+        </root>
+    </springProfile>
 </configuration>

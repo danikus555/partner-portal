@@ -1,6 +1,8 @@
 # Development helpers, for running the services from IntelliJ IDEA (or ./gradlew bootRun) on your machine:
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres keycloak
-# Publishes PostgreSQL on localhost:5432 so the services can reach it.
+# Publishes PostgreSQL on localhost:5432 so the services can reach it, and the service APIs with
+# Swagger UI: http://localhost:8080/swagger-ui.html and http://localhost:8082/swagger-ui.html
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 #
 # The UI with live reload, without installing Node.js (Node 22 runs in the container):
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up ui-dev
@@ -8,7 +10,19 @@
 services:
   postgres:
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
+
+  partner-service:
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      API_DOCS_ENABLED: "true"
+
+  account-service:
+    ports:
+      - "127.0.0.1:8082:8082"
+    environment:
+      API_DOCS_ENABLED: "true"
 
   ui-dev:
     image: node:22.12-alpine

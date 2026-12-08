@@ -31,4 +31,17 @@ class AccountNamingTest {
         assertFailsWith<IllegalArgumentException> { AccountNameTemplate("{firstName}@company.ee") }
         assertFailsWith<IllegalArgumentException> { AccountNameTemplate("{firstName}.{lastName}") }
     }
+
+    @Test
+    fun `a partner organisation is shortened for a service account name`() {
+        assertEquals("virosoft", ServiceAccountNameTemplate.partnerSlug("Virosoft OÜ"))
+        assertEquals("tallinna-vesi", ServiceAccountNameTemplate.partnerSlug("AS Tallinna Vesi"))
+        assertEquals("tartu-ulikool", ServiceAccountNameTemplate.partnerSlug("Tartu Ülikool"))
+        assertEquals("mtu", ServiceAccountNameTemplate.partnerSlug("MTÜ"))
+        assertEquals("partner", ServiceAccountNameTemplate.partnerSlug(null))
+        assertEquals("devops-68909398", ServiceAccountNameTemplate.partnerSlug("DevOps 68909398 Cooperation Partners OÜ"))
+        assertEquals("a-very-long-organisation", ServiceAccountNameTemplate.partnerSlug("A Very Long Organisation Name That Goes On OÜ"))
+        val names = ServiceAccountNameTemplate(PortalEnvironment.LIVE, "{system}.test.{partner}@tlu.ee", "{system}.{partner}@tlu.ee")
+        assertEquals("ois.test.bestelectric@tlu.ee", names.nameFor("ÕIS", { false }, PortalEnvironment.TEST, "BestElectric OÜ"))
+    }
 }

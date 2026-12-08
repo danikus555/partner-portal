@@ -47,7 +47,9 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # add prometheus (MANAGEMENT_ENDPOINTS=health,info,prometheus) for metrics at /actuator/prometheus;
+        # the service port is only reachable inside the Docker network, not through the UI proxy
+        include: ${MANAGEMENT_ENDPOINTS:health,info}
   endpoint:
     health:
       probes:
@@ -71,11 +73,11 @@ account:
   # Annika Martinson -> annika.martinson@tlu.ee (lower case, no diacritics, a number is added if taken)
   name-template: ${ACCOUNT_NAME_TEMPLATE:{firstName}.{lastName}@tlu.ee}
   # TEST or LIVE. Service accounts (an account for a system such as Moodle, not for a person):
-  # moodle.test.partner@tlu.ee in TEST, moodle.partner@tlu.ee in LIVE
+  # moodle.test.virosoft@tlu.ee in TEST, moodle.virosoft@tlu.ee in LIVE
   environment: ${PORTAL_ENVIRONMENT:TEST}
   service-name-template:
-    test: ${SERVICE_ACCOUNT_NAME_TEMPLATE_TEST:{system}.test.partner@tlu.ee}
-    live: ${SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE:{system}.partner@tlu.ee}
+    test: ${SERVICE_ACCOUNT_NAME_TEMPLATE_TEST:{system}.test.{partner}@tlu.ee}
+    live: ${SERVICE_ACCOUNT_NAME_TEMPLATE_LIVE:{system}.{partner}@tlu.ee}
   lifecycle:
     zone: Europe/Tallinn
     activation-time: "05:00"
@@ -138,3 +140,19 @@ springdoc:
       client-id: ${API_DOCS_CLIENT_ID:partner-portal-ui}
       use-pkce-with-authorization-code-grant: true
       scopes: openid
+
+# Log files (see logback-spring.xml): audit-, activity- and error-ddMMyyyy.log in LOG_DIR, archived daily
+# into LOG_DIR/archive/<monthyy>/. Personal data is masked in every line.
+portal:
+  logging:
+    dir: ${LOG_DIR:logs/${spring.application.name}}
+    format: ${LOG_FORMAT:json}
+    level: ${LOG_LEVEL:INFO}
+    error-level: ${LOG_ERROR_LEVEL:ERROR}
+    zone: ${LOG_ZONE:Europe/Tallinn}
+    retention-days: ${LOG_RETENTION_DAYS:400}
+    archive-month-folder: ${LOG_ARCHIVE_MONTH_FOLDER:MMMyy}
+    archive-cron: ${LOG_ARCHIVE_CRON:0 1 0 * * *}
+    # also send every line (JSON, masked) to a syslog server (rsyslog, Graylog, Grafana Alloy, Splunk); empty: off
+    syslog-host: ${LOG_SYSLOG_HOST:}
+    syslog-port: ${LOG_SYSLOG_PORT:514}

@@ -66,6 +66,7 @@ class AccountController(
                 },
                 r.serviceSystem,
                 r.serviceEnvironment?.let { PortalEnvironment.valueOf(it.value) },
+                r.partnerName,
             ),
         )
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(
@@ -103,6 +104,7 @@ class AccountController(
         accountName = accountName,
         serviceSystem = serviceSystem,
         serviceEnvironment = serviceEnvironment?.name,
+        servicePartner = servicePartner,
         email = accountName,
         displayName = displayName.takeIf { status != AccountStatus.DELETED },
         nextActivation = accounts.nextActivation(this)?.toOffset(),
