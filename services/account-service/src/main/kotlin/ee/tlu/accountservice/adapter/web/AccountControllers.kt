@@ -14,8 +14,13 @@ import ee.tlu.accountservice.api.model.RelationshipDto
 import ee.tlu.accountservice.api.model.RelationshipSetDto
 import ee.tlu.accountservice.api.model.SourceSystemDto
 import ee.tlu.accountservice.application.AccountService
+import ee.tlu.accountservice.application.CredentialService
+import ee.tlu.accountservice.api.model.InitialPasswordDto
+import ee.tlu.platform.security.CurrentActor
+import org.springframework.http.CacheControl
 import ee.tlu.accountservice.application.ProvisioningService
 import ee.tlu.accountservice.application.RelationshipSetCommand
+import ee.tlu.accountservice.domain.PortalEnvironment
 import ee.tlu.accountservice.domain.Account
 import ee.tlu.accountservice.domain.AccountRole
 import ee.tlu.accountservice.domain.AccountStatus
@@ -34,7 +39,19 @@ import java.util.UUID
 private fun Instant.toOffset() = atOffset(ZoneOffset.UTC)
 
 @RestController
-class AccountController(private val accounts: AccountService) : AccountsApi {
+class AccountController(
+    private val accounts: AccountService,
+    private val credentials: CredentialService,
+    private val actor: CurrentActor,
+) : AccountsApi {
+    override fun issueInitialPassword(accountId: UUID): ResponseEntity<InitialPasswordDto> {
+        val issued = credentials.issueInitialPassword(accountId, actor.get())
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .header("Pragma", "no-cache")
+            .body(InitialPasswordDto(issued.accountName, issued.password, true, issued.loginCheckUrl))
+    }
+
     override fun putRelationships(source: SourceSystemDto, sourcePersonId: String, relationshipSetDto: RelationshipSetDto): ResponseEntity<AccountUpdateAcceptedDto> {
         val r = relationshipSetDto
         val result = accounts.putRelationships(
@@ -48,6 +65,7 @@ class AccountController(private val accounts: AccountService) : AccountsApi {
                     )
                 },
                 r.serviceSystem,
+                r.serviceEnvironment?.let { PortalEnvironment.valueOf(it.value) },
             ),
         )
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(
@@ -70,6 +88,7 @@ class AccountController(private val accounts: AccountService) : AccountsApi {
     }
 
     private fun Account.toDto() = AccountDto(
+        id = id,
         source = SourceSystemDto.forValue(source.name),
         sourcePersonId = sourcePersonId,
         status = AccountStatusDto.forValue(status.name),
@@ -83,6 +102,7 @@ class AccountController(private val accounts: AccountService) : AccountsApi {
         },
         accountName = accountName,
         serviceSystem = serviceSystem,
+        serviceEnvironment = serviceEnvironment?.name,
         email = accountName,
         displayName = displayName.takeIf { status != AccountStatus.DELETED },
         nextActivation = accounts.nextActivation(this)?.toOffset(),

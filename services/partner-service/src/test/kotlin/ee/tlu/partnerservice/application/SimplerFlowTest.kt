@@ -2,6 +2,9 @@ package ee.tlu.partnerservice.application
 
 import ee.tlu.partnerservice.access.application.CreateAccessRequestCommand
 import ee.tlu.partnerservice.access.domain.AffiliationType
+import ee.tlu.partnerservice.access.domain.SystemEnvironment
+import ee.tlu.partnerservice.access.domain.ExternalSystem
+import ee.tlu.partnerservice.access.domain.AdditionalAccess
 import ee.tlu.partnerservice.agreement.application.CreateAgreementCommand
 import ee.tlu.partnerservice.agreement.application.UpdateAgreementCommand
 import ee.tlu.partnerservice.agreement.domain.AgreementType
@@ -67,16 +70,38 @@ class SimplerFlowTest {
     }
 
     @Test
-    fun `developer goes with a cooperation agreement, lecturer with a teaching agreement`() {
-        fun person(agreementId: java.util.UUID, role: AffiliationType, id: String) = world.access.create(
-            CreateAccessRequestCommand(agreementId, "Jaan", "Tamm", "jaan$id@firma.ee", "EE", id, setOf(role), emptySet(), from, until),
+    fun `a service agreement gives no role or systems, cooperation and teaching give lecturer or developer`() {
+        fun person(
+            agreementId: java.util.UUID, roles: Set<AffiliationType>, id: String,
+            access: AdditionalAccess = AdditionalAccess.NONE, system: String? = null, env: SystemEnvironment? = null,
+        ) = world.access.create(
+            CreateAccessRequestCommand(
+                agreementId, "Jaan", "Tamm", "jaan$id@firma.ee", "EE", id, roles, emptySet(), from, until, access, system, env,
+            ),
             Fixtures.MANAGER,
         )
+        val service = world.agreements.approve(agreement(AgreementType.SERVICE).id, Fixtures.MANAGER)
+        assertEquals(setOf(AffiliationType.PARTNER), person(service.id, emptySet(), "38001085718").affiliations)
+        assertFailsWith<InvalidInputException> { person(service.id, setOf(AffiliationType.DEVELOPER), "38001085719") }
+        assertFailsWith<InvalidInputException> { person(service.id, emptySet(), "38001085720", AdditionalAccess(setOf(ExternalSystem.MOODLE))) }
+
         val cooperation = world.agreements.approve(agreement(AgreementType.COOPERATION).id, Fixtures.MANAGER)
-        assertEquals(setOf(AffiliationType.PARTNER, AffiliationType.DEVELOPER), person(cooperation.id, AffiliationType.DEVELOPER, "38001085718").affiliations)
-        assertFailsWith<InvalidInputException> { person(cooperation.id, AffiliationType.LECTURER, "49403136526") }
+        assertEquals(setOf(AffiliationType.PARTNER, AffiliationType.LECTURER), person(cooperation.id, setOf(AffiliationType.LECTURER), "38001085721").affiliations)
+        // a developer names the environments of the systems
+        assertFailsWith<InvalidInputException> {
+            person(cooperation.id, setOf(AffiliationType.DEVELOPER), "38001085722", AdditionalAccess(setOf(ExternalSystem.MOODLE)))
+        }
+        val dev = person(
+            cooperation.id, setOf(AffiliationType.DEVELOPER), "38001085723",
+            AdditionalAccess(setOf(ExternalSystem.MOODLE), environments = setOf(SystemEnvironment.TEST, SystemEnvironment.LIVE)),
+        )
+        assertEquals(setOf(SystemEnvironment.TEST, SystemEnvironment.LIVE), dev.additionalAccess.environments)
+        // a machine-to-machine account needs a developer and one environment
+        assertFailsWith<InvalidInputException> { person(cooperation.id, setOf(AffiliationType.LECTURER), "38001085724", system = "moodle", env = SystemEnvironment.TEST) }
+        assertFailsWith<InvalidInputException> { person(cooperation.id, setOf(AffiliationType.DEVELOPER), "38001085725", system = "moodle") }
+        assertEquals(SystemEnvironment.LIVE, person(cooperation.id, setOf(AffiliationType.DEVELOPER), "38001085726", system = "moodle", env = SystemEnvironment.LIVE).serviceEnvironment)
 
         val teaching = world.agreements.approve(agreement(AgreementType.TEACHING).id, Fixtures.MANAGER)
-        assertFailsWith<InvalidInputException> { person(teaching.id, AffiliationType.DEVELOPER, "49403136526") }
+        assertEquals(setOf(AffiliationType.PARTNER, AffiliationType.DEVELOPER), person(teaching.id, setOf(AffiliationType.DEVELOPER), "38001085727").affiliations)
     }
 }

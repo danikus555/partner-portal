@@ -42,11 +42,11 @@ class PartnerPortalApiIT : IntegrationTestBase() {
             "contactPersons":[{"firstName":"Mari","lastName":"Kask","email":"mari@matemaatika.ee"}]}"""
     }.andExpect { status { isCreated() } }.body()["id"].asString()
 
-    private fun approvedAgreement(partnerId: String, number: String): String {
+    private fun approvedAgreement(partnerId: String, number: String, type: String = "TEACHING"): String {
         val id = mvc.post("/api/v1/agreements") {
             with(manager)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"partnerId":"$partnerId","agreementNumber":"$number","agreementType":"TEACHING",
+            content = """{"partnerId":"$partnerId","agreementNumber":"$number","agreementType":"$type",
                 "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(6)}","responsiblePersonId":"TLU-1001"}"""
         }.andExpect { status { isCreated() }; jsonPath("$.status") { value("PENDING_APPROVAL") } }.body()["id"].asString()
 
@@ -227,12 +227,12 @@ class PartnerPortalApiIT : IntegrationTestBase() {
 
     @Test
     fun `a service account for a system is requested, synced and shown on the request`() {
-        val agreementId = approvedAgreement(registerPartner("12345633"), "WD-2026-430")
+        val agreementId = approvedAgreement(registerPartner("1234563399"), "WD-2026-430", "COOPERATION")
         val request = mvc.post("/api/v1/access-requests") {
             with(manager)
             contentType = MediaType.APPLICATION_JSON
             content = """{"agreementId":"$agreementId","person":{"firstName":"Kalle","lastName":"Kaalikas","email":"kalle@partner.ee",
-                "nationalIdentifier":{"country":"EE","value":"38001085718"}},"affiliations":["PARTNER"],"serviceSystem":"moodle",
+                "nationalIdentifier":{"country":"EE","value":"38001085718"}},"affiliations":["DEVELOPER"],"serviceSystem":"moodle","serviceEnvironment":"LIVE",
                 "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(1)}"}"""
         }.andExpect { status { isCreated() }; jsonPath("$.serviceSystem") { value("moodle") } }.body()
         val requestId = request["id"].asString()
@@ -242,6 +242,7 @@ class PartnerPortalApiIT : IntegrationTestBase() {
 
         val sent = accountService.calls.last { it.personId.toString() == requestId }
         kotlin.test.assertEquals("moodle", sent.snapshot.serviceSystem)
+        kotlin.test.assertEquals("LIVE", sent.snapshot.serviceEnvironment)
         mvc.get("/api/v1/access-requests/$requestId") { with(auditor) }.andExpect {
             jsonPath("$.serviceAccount.accountStatus") { value("ACTIVE") }
             jsonPath("$.serviceAccount.syncPending") { value(false) }
@@ -250,7 +251,7 @@ class PartnerPortalApiIT : IntegrationTestBase() {
             with(manager)
             contentType = MediaType.APPLICATION_JSON
             content = """{"agreementId":"$agreementId","person":{"firstName":"Kalle","lastName":"Kaalikas","email":"kalle@partner.ee",
-                "nationalIdentifier":{"country":"EE","value":"38001085718"}},"affiliations":["PARTNER"],"serviceSystem":"Moodle@tlu",
+                "nationalIdentifier":{"country":"EE","value":"38001085718"}},"affiliations":["DEVELOPER"],"serviceSystem":"Moodle@tlu","serviceEnvironment":"LIVE",
                 "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(1)}"}"""
         }.andExpect { status { isBadRequest() } }
     }

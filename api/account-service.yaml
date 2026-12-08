@@ -66,6 +66,32 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /api/v1/accounts/{accountId}/initial-password:
+    post:
+      tags: [Accounts]
+      operationId: issueInitialPassword
+      summary: One-time initial password for an active account (partner manager)
+      description: |
+        Sets a random one-time password in the directory, marked "must change at first sign-in", and
+        returns it in this response only. It is not stored or logged; calling again replaces it. Give the
+        account name and the password to the person over two different channels (e.g. e-mail and phone).
+        409 when the account is not active or the directory cannot set passwords.
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The one-time password; sent with Cache-Control no-store
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InitialPassword' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
   /api/v1/accounts:
     get:
       tags: [Accounts]
@@ -215,6 +241,12 @@ components:
             Set for a service account: an account for this system (e.g. moodle) rather than the person's
             own account, named from the service template (moodle.test.partner@... in TEST, moodle.partner@...
             in LIVE). The names are those of the responsible person.
+        serviceEnvironment:
+          type: string
+          enum: [TEST, LIVE]
+          description: |
+            Environment of the system the service account is for. TEST names it from the test template
+            (moodle.test.partner@...), LIVE from the live one. Leave empty to use the portal's PORTAL_ENVIRONMENT.
 
     Relationship:
       type: object
@@ -250,10 +282,20 @@ components:
       type: string
       enum: [NONE, PLANNED, ACTIVE, INACTIVE, DELETED]
 
+    InitialPassword:
+      type: object
+      required: [accountName, password, mustChangeAtFirstSignIn]
+      properties:
+        accountName: { type: string, example: moodle.test.partner@tlu.ee }
+        password: { type: string, description: 'Shown once; 16 random characters' }
+        mustChangeAtFirstSignIn: { type: boolean }
+        loginCheckUrl: { type: string, description: Where the person signs in to check the account }
+
     Account:
       type: object
-      required: [source, sourcePersonId, status, statusSince, roles, entitlements, relationships]
+      required: [id, source, sourcePersonId, status, statusSince, roles, entitlements, relationships]
       properties:
+        id: { type: string, format: uuid }
         source: { $ref: '#/components/schemas/SourceSystem' }
         sourcePersonId: { type: string }
         accountName: { type: string }
@@ -262,6 +304,9 @@ components:
         serviceSystem:
           type: string
           description: Set for a service account (the system it is for)
+        serviceEnvironment:
+          type: string
+          description: TEST or LIVE for a service account ordered for that environment
         status: { $ref: '#/components/schemas/AccountStatus' }
         statusSince: { type: string, format: date }
         roles:

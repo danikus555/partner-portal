@@ -31,7 +31,7 @@ class AccessRelationshipSource(
         val request = requests.findById(requestId)?.takeIf { it.isServiceAccount } ?: return null
         val relationships = if (request.status == AccessRequestStatus.APPROVED) listOf(request.toItem()) else emptyList()
         val name = request.requestedPerson.name
-        return RelationshipSnapshot(name.firstName, name.lastName, relationships, request.serviceSystem)
+        return RelationshipSnapshot(name.firstName, name.lastName, relationships, request.serviceSystem, request.serviceEnvironment?.name)
     }
 
     private fun AccessRequest.toItem() = RelationshipItem(

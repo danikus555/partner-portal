@@ -3,6 +3,7 @@ package ee.tlu.partnerservice.access.application
 import ee.tlu.partnerservice.access.domain.AccessRequest
 import ee.tlu.partnerservice.access.domain.AccessRequestStatus
 import ee.tlu.partnerservice.access.domain.AdditionalAccess
+import ee.tlu.partnerservice.access.domain.SystemEnvironment
 import ee.tlu.partnerservice.access.domain.AffiliationType
 import ee.tlu.partnerservice.access.domain.AgreementTerms
 import ee.tlu.partnerservice.access.domain.EffectiveAccessCalculator
@@ -64,6 +65,8 @@ data class CreateAccessRequestCommand(
     val additionalAccess: AdditionalAccess = AdditionalAccess.NONE,
     /** Null for a named account; a system slug (e.g. moodle) for a service account. */
     val serviceSystem: String? = null,
+    /** TEST or LIVE system environment of the service account. */
+    val serviceEnvironment: SystemEnvironment? = null,
 ) {
     override fun toString() = "CreateAccessRequestCommand(agreementId=$agreementId, ***)"
 }
@@ -112,6 +115,7 @@ class AccessService(
             now = clock.instant(),
             additionalAccess = command.additionalAccess,
             serviceSystem = command.serviceSystem,
+            serviceEnvironment = command.serviceEnvironment,
         )
         val saved = requests.save(request)
         audit.record(
@@ -120,7 +124,8 @@ class AccessService(
                 "agreementId" to "${saved.agreementId}", "identityMatch" to saved.identityMatch.name,
                 "status" to saved.status.name, "validFrom" to "${saved.period.validFrom}", "validUntil" to "${saved.period.validUntil}",
                 "additionalSystems" to saved.additionalAccess.systems.sorted().joinToString(","),
-                "accountType" to if (saved.isServiceAccount) "SERVICE:${saved.serviceSystem}" else "NAMED",
+                "accountType" to if (saved.isServiceAccount) "SERVICE:${saved.serviceSystem}:${saved.serviceEnvironment}" else "NAMED",
+                "environments" to saved.additionalAccess.environments.sorted().joinToString(","),
             ),
         )
         log.info("Access request {} created, identity match {}", saved.id, saved.identityMatch)

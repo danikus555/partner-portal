@@ -19,8 +19,8 @@ export interface PortalConfig {
   serviceSystems: string
   /** How a named account is named, e.g. "{firstName}.{lastName}@tlu.ee" (shown as a hint only). */
   namedAccountTemplate: string
-  /** How a service account is named in this environment, e.g. "{system}.test.partner@tlu.ee" (hint only). */
-  serviceAccountTemplate: string
+  /** How a service account is named for each system environment, e.g. TEST: "{system}.test.partner@tlu.ee" (hint only). */
+  serviceAccountTemplates: Partial<Record<'TEST' | 'LIVE', string>>
 }
 
 declare global {
@@ -46,7 +46,7 @@ export const config: PortalConfig = {
   defaultLanguage: 'en',
   serviceSystems: '',
   namedAccountTemplate: '',
-  serviceAccountTemplate: '',
+  serviceAccountTemplates: {},
   ...(typeof window !== 'undefined' ? window.__PORTAL_CONFIG__ : {}),
 }
 

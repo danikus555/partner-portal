@@ -1204,6 +1204,13 @@ components:
             virosoft) to request a service account for that system instead; the account service names it from
             its TEST/LIVE template (e.g. moodle.test.partner@tlu.ee). The person stays the responsible user.
           example: moodle
+        serviceEnvironment: { $ref: '#/components/schemas/SystemEnvironment' }
+    SystemEnvironment:
+      type: string
+      description: |
+        TEST or LIVE environment of a system. A service account needs one; it decides its name
+        (moodle.test.partner@... or moodle.partner@...). To order both, send two requests.
+      enum: [TEST, LIVE]
     ExternalSystem:
       type: string
       description: Other systems the person may need access to
@@ -1221,6 +1228,12 @@ components:
           items: { $ref: '#/components/schemas/ExternalSystem' }
         otherSystems: { type: string, maxLength: 200 }
         comment: { type: string, maxLength: 1000 }
+        environments:
+          type: array
+          description: For a Developer, required with systems; not allowed for other roles
+          maxItems: 2
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/SystemEnvironment' }
     PersonSummary:
       type: object
       required: [firstName, lastName, email, nationalIdentifierProvided]
@@ -1266,6 +1279,7 @@ components:
         serviceSystem:
           type: string
           description: Set when a service account for this system was requested instead of a named account
+        serviceEnvironment: { $ref: '#/components/schemas/SystemEnvironment' }
         serviceAccount: { $ref: '#/components/schemas/ServiceAccount' }
         version: { type: integer, format: int64 }
     ServiceAccount:

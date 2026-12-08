@@ -278,7 +278,9 @@ committed files.
 | `account.lifecycle.activation-time`, `closing-time` | `05:00`, `23:59` | Daily switch-on and switch-off times (Europe/Tallinn) |
 | `account.lifecycle.activation-cron`, `closing-cron` | `0 0 5 * * *`, `0 59 23 * * *` | When the runs fire |
 | `ACCOUNT_RETENTION` | `P90D` | Delete an inactive account after this |
-| `DIRECTORY_TARGET` | `LOGGING` | Directory adapter; `LOGGING` until AD DS / Entra adapters exist |
+| `DIRECTORY_TARGET` | `KEYCLOAK` in Compose | `KEYCLOAK`: accounts are created in the local Keycloak realm `partners`, so their login can be tried; `LOGGING`: log only. AD DS / Entra adapters come later |
+| `DIRECTORY_KEYCLOAK_URL`, `DIRECTORY_KEYCLOAK_REALM`, `DIRECTORY_KEYCLOAK_CLIENT_ID`, `DIRECTORY_KEYCLOAK_CLIENT_SECRET` | `http://keycloak:8080`, `partners`, `account-service-directory`, from `.env` | The development directory |
+| `ACCOUNT_LOGIN_CHECK_URL` | `http://localhost:8081/realms/partners/account` | Shown with a one-time password: where the person signs in to check the account |
 | `AD_URL`, `AD_BASE_DN`, `AD_BIND_DN`, `AD_BIND_PASSWORD` | empty | For the LDAPS adapter |
 | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` | empty | For the Microsoft Graph adapter |
 | `VIROSOFT_ENABLED`, `VIROSOFT_BASE_URL`, `VIROSOFT_USERNAME`, `VIROSOFT_PASSWORD` | off, empty | Virosoft pull (employees, lecturers) |
@@ -290,6 +292,27 @@ committed files.
 `frontend/docker/40-portal-config.sh` writes `config.js` at container start from `OIDC_AUTHORITY`,
 `OIDC_CLIENT_ID`, `OIDC_SCOPE` and the branding variables. nginx sends `/api/v1/accounts` and
 `/api/v1/provisioning` to the account service and the rest of `/api` to the partner service.
+
+### Account credentials and checking a login
+
+An ordered account has no password until a partner manager issues one:
+
+1. When the access request is approved, the account service creates the account in the directory. It is enabled at 05:00 on its first day.
+2. On **Accounts**, an active account has a **One-time password** button. It sets a random 16-character password
+   in the directory, marked "must change at first sign-in", and shows it once. The password is not stored or
+   logged anywhere and cannot be shown again; pressing the button again replaces it.
+3. Give the person the account name and the password over two different channels, e.g. the name by e-mail and
+   the password by phone or SMS.
+4. The person signs in at the login check address. In development that is the Keycloak account console
+   (`http://localhost:8081/realms/partners/account`). The person must choose a new password, and that proves the
+   login works. In production the same button sets the AD / Entra password (`pwdLastSet=0` /
+   `forceChangePasswordNextSignIn`) once those adapters exist.
+
+The roles and access a person can get depend on the agreement type. A SERVICE agreement gives the partner
+relationship and a named account only. TEACHING and COOPERATION offer Lecturer or Developer, with access to other
+systems. A Developer also ticks the TEST and/or LIVE environment and chooses a personal named account or a service
+(machine-to-machine) account. A service account is one account per environment:
+`moodle.test.partner@tlu.ee` for TEST and `moodle.partner@tlu.ee` for LIVE.
 
 ### One system for any organisation
 

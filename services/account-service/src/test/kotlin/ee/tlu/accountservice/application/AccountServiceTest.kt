@@ -144,15 +144,18 @@ class AccountServiceTest {
 
     @Test
     fun `a service account is named after the system and the environment`() {
-        fun service(id: String, system: String) = service.putRelationships(
+        fun service(id: String, system: String, env: PortalEnvironment? = null) = service.putRelationships(
             SourceSystem.PARTNER_PORTAL, id,
-            RelationshipSetCommand(UUID.randomUUID(), ++version, "Annika", "Martinson", listOf(rel("r-$id", day, day.plusDays(60))), system),
+            RelationshipSetCommand(UUID.randomUUID(), ++version, "Annika", "Martinson", listOf(rel("r-$id", day, day.plusDays(60))), system, env),
         )
         assertEquals("moodle.test.partner@tlu.ee", service("s1", "moodle").account.accountName)
         assertEquals("moodle.test.partner2@tlu.ee", service("s2", "moodle").account.accountName)
         assertEquals("ois.test.partner@tlu.ee", service("s3", "ois").account.accountName)
         val live = ServiceAccountNameTemplate(PortalEnvironment.LIVE, "{system}.test.partner@tlu.ee", "{system}.partner@tlu.ee")
-        assertEquals("virosoft.partner@tlu.ee", live.nameFor("Virosoft") { false })
+        assertEquals("virosoft.partner@tlu.ee", live.nameFor("Virosoft", { false }))
+        // ordered for a given environment, whatever the portal's own environment is
+        assertEquals("moodle.partner@tlu.ee", service("s4", "moodle", PortalEnvironment.LIVE).account.accountName)
+        assertEquals("ois.test.partner2@tlu.ee", service("s5", "ois", PortalEnvironment.TEST).account.accountName)
     }
 
     @Test

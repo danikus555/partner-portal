@@ -2,6 +2,8 @@ package ee.tlu.partnerservice.access.adapter.web
 
 import ee.tlu.partnerservice.access.domain.AdditionalAccess
 import ee.tlu.partnerservice.access.domain.ExternalSystem
+import ee.tlu.partnerservice.access.domain.SystemEnvironment
+import ee.tlu.partnerservice.api.model.SystemEnvironmentDto
 import ee.tlu.partnerservice.api.model.AdditionalAccessDto
 import ee.tlu.partnerservice.api.model.ExternalSystemDto
 import ee.tlu.partnerservice.access.application.AccessService
@@ -54,9 +56,13 @@ class AccessRequestController(private val access: AccessService, private val act
                 validFrom = r.validFrom,
                 validUntil = r.validUntil,
                 additionalAccess = r.additionalAccess?.let { a ->
-                    AdditionalAccess.of(a.systems.orEmpty().map { ExternalSystem.valueOf(it.value) }.toSet(), a.otherSystems, a.comment)
+                    AdditionalAccess.of(
+                        a.systems.orEmpty().map { ExternalSystem.valueOf(it.value) }.toSet(), a.otherSystems, a.comment,
+                        a.environments.orEmpty().map { SystemEnvironment.valueOf(it.value) }.toSet(),
+                    )
                 } ?: AdditionalAccess.NONE,
                 serviceSystem = r.serviceSystem,
+                serviceEnvironment = r.serviceEnvironment?.let { SystemEnvironment.valueOf(it.value) },
             ),
             actor.get(),
         )
@@ -150,11 +156,15 @@ internal fun AccessRequest.toDto(serviceAccount: AccountView? = null) = AccessRe
     version = version,
     candidatePersonIds = candidatePersonIds.takeIf { it.isNotEmpty() },
     additionalAccess = additionalAccess.takeIf { it.isRequested }?.let { a ->
-        AdditionalAccessDto(a.systems.sorted().map { ExternalSystemDto.forValue(it.name) }.toCollection(LinkedHashSet()), a.otherSystems, a.comment)
+        AdditionalAccessDto(
+            a.systems.sorted().map { ExternalSystemDto.forValue(it.name) }.toCollection(LinkedHashSet()), a.otherSystems, a.comment,
+            a.environments.sorted().map { SystemEnvironmentDto.forValue(it.name) }.toCollection(LinkedHashSet()).takeIf { it.isNotEmpty() },
+        )
     },
     decidedBy = decidedBy,
     decidedAt = decidedAt?.toOffset(),
     decisionReason = decisionReason,
     serviceSystem = serviceSystem,
+    serviceEnvironment = serviceEnvironment?.let { SystemEnvironmentDto.forValue(it.name) },
     serviceAccount = serviceAccount?.let { ServiceAccountDto(AccountStatusDto.forValue(it.status.name), it.syncPending, it.accountName) },
 )

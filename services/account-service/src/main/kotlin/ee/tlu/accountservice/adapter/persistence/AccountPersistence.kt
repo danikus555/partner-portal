@@ -3,6 +3,7 @@ package ee.tlu.accountservice.adapter.persistence
 import ee.tlu.accountservice.application.AccountRepository
 import ee.tlu.accountservice.application.ProvisioningJobRepository
 import ee.tlu.accountservice.domain.Account
+import ee.tlu.accountservice.domain.PortalEnvironment
 import ee.tlu.accountservice.domain.AccountRole
 import ee.tlu.accountservice.domain.AccountStatus
 import ee.tlu.accountservice.domain.JobStatus
@@ -58,6 +59,7 @@ class AccountEntity(
     var appliedEntitlements: String,
     var createdAt: Instant,
     @Version var version: Long? = null,
+    @Enumerated(EnumType.STRING) var serviceEnvironment: PortalEnvironment? = null,
 )
 
 /** Relationship as stored in the JSON column. */
@@ -109,6 +111,7 @@ class AccountPersistenceAdapter(private val jpa: AccountJpaRepository, private v
             lastName = account.lastName
             accountName = account.accountName
             serviceSystem = account.serviceSystem
+            serviceEnvironment = account.serviceEnvironment
             status = account.status
             statusSince = account.statusSince
             stateVersion = account.stateVersion
@@ -128,7 +131,7 @@ class AccountPersistenceAdapter(private val jpa: AccountJpaRepository, private v
         json.readValue<List<RelationshipJson>>(relationships).map {
             Relationship(it.relationshipId, it.roles.map(AccountRole::valueOf).toSet(), it.entitlements.toSet(), it.validFrom, it.validUntil)
         },
-        appliedRoles.split(), appliedEntitlements.split(), createdAt, version ?: 0,
+        appliedRoles.split(), appliedEntitlements.split(), createdAt, version ?: 0, serviceEnvironment,
     )
 }
 

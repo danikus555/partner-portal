@@ -3,6 +3,7 @@ package ee.tlu.accountservice.application
 import ee.tlu.accountservice.domain.Account
 import ee.tlu.accountservice.domain.AccountNameTemplate
 import ee.tlu.accountservice.domain.ServiceAccountNameTemplate
+import ee.tlu.accountservice.domain.PortalEnvironment
 import ee.tlu.accountservice.domain.AccountStatus
 import ee.tlu.accountservice.domain.DesiredState
 import ee.tlu.accountservice.domain.ProvisioningAction
@@ -82,6 +83,8 @@ data class RelationshipSetCommand(
     val relationships: List<Relationship>,
     /** A service account for this system (e.g. "moodle") instead of the person's own account. */
     val serviceSystem: String? = null,
+    /** TEST or LIVE system environment of a service account; null uses the portal's environment. */
+    val serviceEnvironment: PortalEnvironment? = null,
 ) {
     override fun toString() = "RelationshipSetCommand(requestId=$requestId, stateVersion=$stateVersion, relationships=${relationships.size})"
 }
@@ -111,7 +114,7 @@ class AccountService(
         if (command.firstName.isBlank() || command.lastName.isBlank()) throw InvalidInputException("firstName", "Names are required")
         val account = accounts.find(source, sourcePersonId)
             ?: accounts.save(Account.open(ids.newId(), source, sourcePersonId, time.today(), clock.instant()))
-        if (!account.replaceRelationships(command.stateVersion, command.firstName, command.lastName, command.relationships, command.serviceSystem)) {
+        if (!account.replaceRelationships(command.stateVersion, command.firstName, command.lastName, command.relationships, command.serviceSystem, command.serviceEnvironment)) {
             log.info("Ignored stale update {} for account {}", command.requestId, account.id)
             return UpdateResult(false, account, null)
         }
@@ -169,7 +172,7 @@ class AccountService(
         if (account.accountName == null) {
             val system = account.serviceSystem
             account.assignName(
-                if (system != null) serviceNames.nameFor(system, accounts::isNameTaken)
+                if (system != null) serviceNames.nameFor(system, accounts::isNameTaken, account.serviceEnvironment)
                 else names.nameFor(account.firstName, account.lastName, accounts::isNameTaken),
             )
         }

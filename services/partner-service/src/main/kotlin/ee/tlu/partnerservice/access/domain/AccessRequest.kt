@@ -58,6 +58,8 @@ class AccessRequest private constructor(
     additionalAccess: AdditionalAccess,
     /** Set when the request is for a service account of this system (e.g. moodle) instead of a named account. */
     val serviceSystem: String?,
+    /** TEST or LIVE environment of the system the service account is for. */
+    val serviceEnvironment: SystemEnvironment?,
 ) {
     init {
         if (serviceSystem != null && !SERVICE_SYSTEM.matches(serviceSystem)) {
@@ -151,7 +153,7 @@ class AccessRequest private constructor(
     fun anonymise() {
         requestedPerson = RequestedPerson(PersonName(ANONYMISED, ANONYMISED), null, null)
         // free text may name the person, so it goes too; the chosen systems stay for statistics
-        additionalAccess = AdditionalAccess(additionalAccess.systems - ExternalSystem.OTHER)
+        additionalAccess = AdditionalAccess(additionalAccess.systems - ExternalSystem.OTHER, environments = additionalAccess.environments)
     }
 
     override fun toString() = "AccessRequest(id=$id, agreementId=$agreementId, status=$status)"
@@ -174,17 +176,13 @@ class AccessRequest private constructor(
             now: Instant,
             additionalAccess: AdditionalAccess = AdditionalAccess.NONE,
             serviceSystem: String? = null,
+            serviceEnvironment: SystemEnvironment? = null,
         ): AccessRequest {
             rule(terms.approved, "AGREEMENT_NOT_APPROVED") { "Persons can only be added to an approved agreement" }
             if (!period.isWithin(terms.period)) {
                 throw InvalidInputException("validUntil", "Access validity must be within the agreement validity")
             }
-            if (AffiliationType.LECTURER in affiliations && !terms.teaching) {
-                throw InvalidInputException("affiliations", "LECTURER is only allowed under a TEACHING agreement")
-            }
-            if (AffiliationType.DEVELOPER in affiliations && !terms.cooperation) {
-                throw InvalidInputException("affiliations", "DEVELOPER is only allowed under a COOPERATION agreement")
-            }
+            checkRoleAndAccess(terms, affiliations, additionalAccess, serviceSystem, serviceEnvironment)
             val ambiguous = match == IdentityMatchStatus.AMBIGUOUS
             require(ambiguous == (personId == null)) { "personId must be set unless the match is ambiguous" }
             return AccessRequest(
@@ -192,8 +190,42 @@ class AccessRequest private constructor(
                 affiliations + AffiliationType.PARTNER, entitlements, period,
                 if (ambiguous) AccessRequestStatus.MANUAL_REVIEW else AccessRequestStatus.PENDING_APPROVAL,
                 match, if (ambiguous) candidates else emptyList(), actor.id, now, null, null, null, 0, additionalAccess,
-                serviceSystem?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
+                serviceSystem?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }, serviceEnvironment,
             )
+        }
+
+        /**
+         * What a person may get under each kind of agreement:
+         * SERVICE: the partner relationship only, no functional role and no access to other systems.
+         * TEACHING or COOPERATION: Lecturer or Developer, with access to other systems.
+         * A developer names the TEST/LIVE environments, and may get a service (machine-to-machine) account instead of a named one.
+         */
+        private fun checkRoleAndAccess(
+            terms: AgreementTerms, affiliations: Set<AffiliationType>, access: AdditionalAccess,
+            serviceSystem: String?, serviceEnvironment: SystemEnvironment?,
+        ) {
+            val developer = AffiliationType.DEVELOPER in affiliations
+            if (!terms.teaching && !terms.cooperation) {
+                if ((affiliations - AffiliationType.PARTNER).isNotEmpty()) {
+                    throw InvalidInputException("affiliations", "A SERVICE agreement gives no Lecturer or Developer role")
+                }
+                if (access.isRequested) throw InvalidInputException("additionalAccess", "A SERVICE agreement needs no access to other systems")
+            }
+            if (!serviceSystem.isNullOrBlank() && !developer) {
+                throw InvalidInputException("serviceSystem", "A service account is only for a Developer")
+            }
+            if (!serviceSystem.isNullOrBlank() && serviceEnvironment == null) {
+                throw InvalidInputException("serviceEnvironment", "Choose TEST or LIVE for the service account")
+            }
+            if (serviceSystem.isNullOrBlank() && serviceEnvironment != null) {
+                throw InvalidInputException("serviceEnvironment", "Only a service account has one environment")
+            }
+            if (access.environments.isNotEmpty() && !developer) {
+                throw InvalidInputException("additionalAccess.environments", "Environments are chosen for a Developer only")
+            }
+            if (developer && access.systems.isNotEmpty() && access.environments.isEmpty()) {
+                throw InvalidInputException("additionalAccess.environments", "Choose TEST, LIVE or both")
+            }
         }
 
         fun restore(
@@ -203,9 +235,11 @@ class AccessRequest private constructor(
             decidedBy: String?, decidedAt: Instant?, decisionReason: String?, version: Long,
             additionalAccess: AdditionalAccess = AdditionalAccess.NONE,
             serviceSystem: String? = null,
+            serviceEnvironment: SystemEnvironment? = null,
         ) = AccessRequest(
             id, agreementId, partnerId, personId, requestedPerson, affiliations, entitlements, period, status, identityMatch,
             candidatePersonIds, requestedBy, createdAt, decidedBy, decidedAt, decisionReason, version, additionalAccess, serviceSystem,
+            serviceEnvironment,
         )
     }
 }

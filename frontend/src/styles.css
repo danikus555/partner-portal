@@ -45,6 +45,14 @@ a { color: var(--accent); }
 .topbar { display: flex; gap: 24px; align-items: center; padding: 10px 24px; background: var(--surface); border-bottom: 4px solid var(--brand-bar); flex-wrap: wrap; }
 .brand { text-decoration: none; color: var(--text); display: inline-flex; align-items: center; gap: 14px; }
 .i18n-root { display: contents; }
+.credentials { border: 2px solid var(--warn-border, var(--accent)); border-radius: 6px; padding: 12px 16px; margin: 12px 0; background: var(--surface); }
+.credentials .secret { font-size: 1.1rem; letter-spacing: 0.05em; }
+.group-label { display: block; margin-top: 10px; font-size: 0.9rem; }
+.language-switch { display: inline-flex; }
+.language-switch button { padding: 4px 10px; min-width: 2.6em; font-weight: 700; border-radius: 0; }
+.language-switch button:first-child { border-radius: 4px 0 0 4px; }
+.language-switch button:last-child { border-radius: 0 4px 4px 0; }
+.language-switch button + button { margin-left: -1px; }
 .brand .logo { height: 40px; width: auto; }
 /* Two logo files: the light one by default, the dark one (ORG_LOGO_DARK) on dark backgrounds. */
 .brand .logo-dark { display: none; }
