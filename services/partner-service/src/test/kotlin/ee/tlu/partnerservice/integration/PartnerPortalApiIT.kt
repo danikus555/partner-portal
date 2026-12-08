@@ -254,31 +254,39 @@ class PartnerPortalApiIT : IntegrationTestBase() {
                 "validFrom":"${LocalDate.now()}","validUntil":"${LocalDate.now().plusMonths(1)}"}"""
         }.andExpect { status { isCreated() } }
 
-        mvc.get("/api/v1/reports/ACCOUNTS?period=YEAR") { with(manager) }.andExpect {
+        fun report(path: String, body: String, who: org.springframework.test.web.servlet.request.RequestPostProcessor?) = mvc.post(path) {
+            who?.let { with(it) }
+            contentType = MediaType.APPLICATION_JSON
+            content = body
+        }
+        report("/api/v1/reports/ACCOUNTS/getReport", """{"period":"YEAR"}""", manager).andExpect {
             status { isOk() }
             header { string("Cache-Control", containsString("no-store")) }
             jsonPath("$.detail") { value("PSEUDONYMISED") }
             jsonPath("$.metrics[0].key") { value("activeAccounts") }
+            jsonPath("$.columns[*].key") { value(org.hamcrest.Matchers.hasItems("roles", "systems")) }
             content { string(not(containsString("report.person@example.ee"))) }
         }
-        mvc.get("/api/v1/reports/ACCOUNTS?period=YEAR") { with(auditor) }.andExpect {
+        report("/api/v1/reports/ACCOUNTS/getReport", """{"period":"YEAR"}""", auditor).andExpect {
             status { isOk() }
             jsonPath("$.detail") { value("DETAILED") }
             content { string(containsString("report.person@example.ee")) }
             content { string(not(containsString("44444444444"))) }
         }
-        mvc.get("/api/v1/reports/SUMMARY/export?format=CSV&period=MONTH") { with(manager) }.andExpect {
+        report("/api/v1/reports/SUMMARY/export", """{"format":"CSV","period":"MONTH"}""", manager).andExpect {
             status { isOk() }
             header { string("Content-Type", containsString("text/csv")) }
             header { string("Content-Disposition", containsString("attachment")) }
         }
-        val pdf = mvc.get("/api/v1/reports/AGREEMENTS/export?format=PDF&period=CUSTOM&from=${LocalDate.now().minusDays(7)}&until=${LocalDate.now()}") {
-            with(manager)
-        }.andExpect { status { isOk() }; header { string("Content-Type", "application/pdf") } }.andReturn().response.contentAsByteArray
+        val pdf = report(
+            "/api/v1/reports/AGREEMENTS/export",
+            """{"format":"PDF","period":"CUSTOM","from":"${LocalDate.now().minusDays(7)}","until":"${LocalDate.now()}"}""", manager,
+        ).andExpect { status { isOk() }; header { string("Content-Type", "application/pdf") } }.andReturn().response.contentAsByteArray
         kotlin.test.assertEquals("%PDF", String(pdf.copyOfRange(0, 4)))
-        mvc.get("/api/v1/reports/SUMMARY?period=CUSTOM&from=2026-02-01&until=2026-01-01") { with(manager) }
+        report("/api/v1/reports/SUMMARY/getReport", """{"period":"CUSTOM","from":"2026-02-01","until":"2026-01-01"}""", manager)
             .andExpect { status { isBadRequest() } }
-        mvc.get("/api/v1/reports/SUMMARY").andExpect { status { isUnauthorized() } }
+        report("/api/v1/reports/SUMMARY/export", """{"period":"MONTH"}""", manager).andExpect { status { isBadRequest() } }
+        report("/api/v1/reports/SUMMARY/getReport", "{}", null).andExpect { status { isUnauthorized() } }
     }
 
     @Test

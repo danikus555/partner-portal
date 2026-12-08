@@ -3,6 +3,8 @@ package ee.tlu.partnerservice.report.application
 import ee.tlu.partnerservice.access.application.AccessRequestRepository
 import ee.tlu.partnerservice.access.domain.AccessRequest
 import ee.tlu.partnerservice.access.domain.AccessRequestStatus
+import ee.tlu.partnerservice.access.domain.AffiliationType
+import ee.tlu.partnerservice.access.domain.ExternalSystem
 import ee.tlu.partnerservice.accountsync.application.AccountSyncService
 import ee.tlu.partnerservice.agreement.application.AgreementRepository
 import ee.tlu.partnerservice.agreement.domain.Agreement
@@ -149,6 +151,10 @@ class ReportService(
             "accessByState", "People by access status", ChartType.PIE,
             AccessState.entries.map { s -> Slice(s.label, data.requests.count { state(it, today) == s }.toLong()) }.filter { it.value > 0 },
         )
+        val peopleByRole = Chart(
+            "peopleByRole", "Roles used", ChartType.PIE,
+            AffiliationType.entries.map { role -> Slice(roleLabel(role), data.requests.count { role in it.affiliations }.toLong()) }.filter { it.value > 0 },
+        )
         val peopleStarting = Chart(
             "peopleStarting", "People starting in the period", ChartType.BAR,
             buckets.map { b -> Slice(b.label, data.requests.count { it.status == AccessRequestStatus.APPROVED && b.contains(it.period.validFrom) }.toLong()) },
@@ -168,8 +174,8 @@ class ReportService(
                 .map { Slice(it.key.name.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase), it.value.toLong()) },
         )
         return when (kind) {
-            ReportKind.SUMMARY -> listOf(accessByState, agreementsByType, peopleStarting)
-            ReportKind.ACCOUNTS -> listOf(accessByState, peopleStarting)
+            ReportKind.SUMMARY -> listOf(accessByState, peopleByRole, agreementsByType, peopleStarting)
+            ReportKind.ACCOUNTS -> listOf(accessByState, peopleByRole, peopleStarting)
             ReportKind.AGREEMENTS -> listOf(agreementsByType, agreementsStarting)
             ReportKind.COMPANIES -> listOf(companiesByStatus)
         }.filter { it.slices.isNotEmpty() }
@@ -191,7 +197,7 @@ class ReportService(
                 addAll(
                     listOf(
                         Column("company", "Company"), Column("agreementNumber", "Agreement"), Column("agreementType", "Agreement type"),
-                        Column("roles", "Roles"), Column("validFrom", "From"), Column("validUntil", "Until"),
+                        Column("roles", "Roles"), Column("systems", "Other systems"), Column("validFrom", "From"), Column("validUntil", "Until"),
                         Column("status", "Access status"), Column("accountStatus", "Account status"),
                     ),
                 )
@@ -202,7 +208,7 @@ class ReportService(
                     listOf(
                         Column("agreementId", "Agreement id"), Column("agreementNumber", "Agreement"), Column("company", "Company"),
                         Column("type", "Type"), Column("status", "Status"), Column("validFrom", "From"), Column("validUntil", "Until"),
-                        Column("people", "People"),
+                        Column("people", "People"), Column("roles", "Roles used"),
                     ),
                 )
                 if (detailed) {
@@ -240,7 +246,8 @@ class ReportService(
                     add(data.partnerById[r.partnerId]?.name ?: "")
                     add(agreement?.agreementNumber ?: "")
                     add(agreement?.type?.name ?: "")
-                    add(r.affiliations.sorted().joinToString(", "))
+                    add(r.affiliations.sorted().joinToString(", ") { roleLabel(it) })
+                    add(systems(r))
                     add("${r.period.validFrom}")
                     add("${r.period.validUntil}")
                     add(state(r, today).label)
@@ -257,7 +264,9 @@ class ReportService(
                     add(a.status.name)
                     add("${a.period.validFrom}")
                     add("${a.period.validUntil}")
-                    add("${data.requests.count { it.agreementId == a.id }}")
+                    val people = data.requests.filter { it.agreementId == a.id }
+                    add("${people.size}")
+                    add(people.flatMap { it.affiliations }.toSortedSet().joinToString(", ") { roleLabel(it) })
                     if (detailed) {
                         add(a.createdBy)
                         add(a.approvedBy ?: "")
@@ -279,6 +288,13 @@ class ReportService(
             }
         }
     }
+
+    private fun roleLabel(role: AffiliationType) = role.name.lowercase().replaceFirstChar(Char::uppercase)
+
+    private fun systems(r: AccessRequest) = buildList {
+        r.additionalAccess.systems.filter { it != ExternalSystem.OTHER }.forEach { add(if (it == ExternalSystem.OIS) "ÕIS" else "Moodle") }
+        r.additionalAccess.otherSystems?.takeIf { it.isNotBlank() }?.let(::add)
+    }.joinToString(", ")
 
     companion object {
         const val AGGREGATE = "Report"

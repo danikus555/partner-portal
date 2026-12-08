@@ -15,10 +15,11 @@ spring:
       # small pool: virtual threads wait for a connection instead of holding many idle ones
       maximum-pool-size: ${DB_POOL_SIZE:5}
       minimum-idle: 1
-      # fail fast instead of waiting forever for a connection, and log a connection held > 30 s
+      # fail fast instead of waiting forever for a connection (ms), and log a connection held longer
+      # than the leak threshold (ms; 0 = off). Raise both in .env on a slow network.
       # (a leak: Spring returns connections when each transaction ends, so this should never fire)
-      connection-timeout: 10000
-      leak-detection-threshold: 30000
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:10000}
+      leak-detection-threshold: ${DB_LEAK_DETECTION_THRESHOLD_MS:30000}
   jpa:
     open-in-view: false
     hibernate:

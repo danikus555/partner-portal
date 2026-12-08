@@ -5,7 +5,8 @@ import ee.tlu.partnerservice.api.model.ReportChartDto
 import ee.tlu.partnerservice.api.model.ReportColumnDto
 import ee.tlu.partnerservice.api.model.ReportDetailDto
 import ee.tlu.partnerservice.api.model.ReportDto
-import ee.tlu.partnerservice.api.model.ReportFormatDto
+import ee.tlu.partnerservice.api.model.ReportExportRequestDto
+import ee.tlu.partnerservice.api.model.ReportRequestDto
 import ee.tlu.partnerservice.api.model.ReportMetricDto
 import ee.tlu.partnerservice.api.model.ReportNameDto
 import ee.tlu.partnerservice.api.model.ReportPeriodDto
@@ -42,17 +43,15 @@ class ReportController(
     private val actor: CurrentActor,
     private val clock: Clock,
 ) : ReportsApi {
-    override fun getReport(
-        reportName: ReportNameDto, period: ReportPeriodDto?, date: LocalDate?, from: LocalDate?, until: LocalDate?, partnerId: UUID?,
-    ): ResponseEntity<ReportDto> =
-        ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(generate(reportName, period, date, from, until, partnerId).toDto())
+    override fun getReport(reportName: ReportNameDto, reportRequestDto: ReportRequestDto): ResponseEntity<ReportDto> {
+        val r = reportRequestDto
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(generate(reportName, r.period, r.date, r.from, r.until, r.partnerId).toDto())
+    }
 
-    override fun exportReport(
-        reportName: ReportNameDto, format: ReportFormatDto, period: ReportPeriodDto?, date: LocalDate?, from: LocalDate?, until: LocalDate?,
-        partnerId: UUID?,
-    ): ResponseEntity<Resource> {
-        val report = generate(reportName, period, date, from, until, partnerId)
-        val type = ReportFormat.valueOf(format.value)
+    override fun exportReport(reportName: ReportNameDto, reportExportRequestDto: ReportExportRequestDto): ResponseEntity<Resource> {
+        val r = reportExportRequestDto
+        val report = generate(reportName, r.period, r.date, r.from, r.until, r.partnerId)
+        val type = ReportFormat.valueOf(r.format.value)
         val bytes = when (type) {
             ReportFormat.JSON -> json.writeValueAsBytes(report.toDto())
             ReportFormat.CSV -> CsvReportWriter.write(report)

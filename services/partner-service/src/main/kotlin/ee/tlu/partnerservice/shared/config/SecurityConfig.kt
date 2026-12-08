@@ -50,7 +50,7 @@ class SecurityConfig(private val props: PortalProperties) {
 
                 a.requestMatchers(HttpMethod.GET, "/api/v1/me", "/api/v1/settings").authenticated()
                 a.requestMatchers(HttpMethod.GET, "/api/v1/audit-events").hasAnyRole(auditor, manager)
-                a.requestMatchers(HttpMethod.GET, "/api/v1/reports/**").hasAnyRole(auditor, manager)
+                a.requestMatchers(HttpMethod.POST, "/api/v1/reports/*/getReport", "/api/v1/reports/*/export").hasAnyRole(auditor, manager)
 
                 // decisions: the partner manager confirms partners, agreements and access
                 a.requestMatchers(HttpMethod.POST, "/api/v1/partners/*/approve", "/api/v1/partners/*/reject").hasRole(manager)

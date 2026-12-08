@@ -22,9 +22,9 @@ const PERIODS: { value: Period; label: string }[] = [
 ]
 const today = () => new Date().toISOString().slice(0, 10)
 
-/** Query parameters shared by the JSON report and the file downloads (the same API the UI uses). */
-export function reportQuery(f: { period: Period; date: string; from: string; until: string; partnerId: string }) {
-  const q: Record<string, string> = { period: f.period }
+/** Request body shared by the JSON report and the file downloads (the same API other systems use). */
+export function reportQuery(f: { period: Period; date: string; from: string; until: string; partnerId: string }): Schemas['ReportRequest'] {
+  const q: Schemas['ReportRequest'] = { period: f.period }
   if (f.period === 'CUSTOM') {
     q.from = f.from
     q.until = f.until
@@ -53,8 +53,9 @@ export function ReportsPage() {
     setError(undefined)
     setBusy(true)
     try {
-      setReport(unwrap(await api.GET('/api/v1/reports/{reportName}', {
-        params: { path: { reportName: form.report }, query: reportQuery(form) as never },
+      setReport(unwrap(await api.POST('/api/v1/reports/{reportName}/getReport', {
+        params: { path: { reportName: form.report } },
+        body: reportQuery(form),
       })))
     } catch (err) {
       setError(describeError(err))
@@ -65,9 +66,9 @@ export function ReportsPage() {
 
   async function download(format: Format) {
     setError(undefined)
-    const query = new URLSearchParams({ ...reportQuery(form), format }).toString()
     const name = `report-${form.report.toLowerCase()}-${report?.from ?? ''}-${report?.until ?? ''}.${format.toLowerCase()}`
-    await downloadFile(`/api/v1/reports/${form.report}/export?${query}`, name).catch((err) => setError(describeError(err)))
+    await downloadFile(`/api/v1/reports/${form.report}/export`, name, { ...reportQuery(form), format })
+      .catch((err) => setError(describeError(err)))
   }
 
   return (
