@@ -61,6 +61,7 @@ class Account private constructor(
     lastName: String,
     accountName: String?,
     serviceSystem: String?,
+    serviceEnvironment: PortalEnvironment?,
     status: AccountStatus,
     statusSince: LocalDate,
     stateVersion: Long,
@@ -76,6 +77,8 @@ class Account private constructor(
     /** Set for a service account: the system it is for (e.g. "moodle"); null for a person's own account. */
     var serviceSystem = serviceSystem; private set
     val isServiceAccount get() = serviceSystem != null
+    /** TEST or LIVE environment of the system a service account is for; null means the portal's own environment. */
+    var serviceEnvironment = serviceEnvironment; private set
     var status = status; private set
     var statusSince = statusSince; private set
     var stateVersion = stateVersion; private set
@@ -87,11 +90,17 @@ class Account private constructor(
     val displayName get() = "$firstName $lastName"
 
     /** Replaces this source's relationships. Returns false when [version] is older than what is stored. */
-    fun replaceRelationships(version: Long, first: String, last: String, items: List<Relationship>, system: String? = null): Boolean {
+    fun replaceRelationships(
+        version: Long, first: String, last: String, items: List<Relationship>, system: String? = null, environment: PortalEnvironment? = null,
+    ): Boolean {
         if (version <= stateVersion) return false
         if (system != null && !SYSTEM.matches(system)) throw InvalidInputException("serviceSystem", "Lower-case letters, digits or '-', up to 32")
         // the kind of account is fixed once it has a name
         if (accountName != null && system != serviceSystem) throw InvalidInputException("serviceSystem", "The account kind cannot change")
+        if (accountName != null && system != null && environment != serviceEnvironment) {
+            throw InvalidInputException("serviceEnvironment", "The environment of a service account cannot change")
+        }
+        if (system == null && environment != null) throw InvalidInputException("serviceEnvironment", "Only a service account has an environment")
         if (items.size > MAX_RELATIONSHIPS) throw InvalidInputException("relationships", "At most $MAX_RELATIONSHIPS relationships")
         if (items.map { it.relationshipId }.toSet().size != items.size) {
             throw InvalidInputException("relationships", "Relationship ids must be unique")
@@ -100,6 +109,7 @@ class Account private constructor(
         firstName = first.trim()
         lastName = last.trim()
         serviceSystem = system
+        serviceEnvironment = environment
         relationships = items.sortedBy { it.relationshipId }
         return true
     }
@@ -157,15 +167,16 @@ class Account private constructor(
 
         fun open(id: UUID, source: SourceSystem, sourcePersonId: String, today: LocalDate, now: Instant): Account {
             if (!SOURCE_ID.matches(sourcePersonId)) throw InvalidInputException("sourcePersonId", "Invalid source person id")
-            return Account(id, source, sourcePersonId, "", "", null, null, AccountStatus.NONE, today, Long.MIN_VALUE, emptyList(), emptySet(), emptySet(), now, 0)
+            return Account(id, source, sourcePersonId, "", "", null, null, null, AccountStatus.NONE, today, Long.MIN_VALUE, emptyList(), emptySet(), emptySet(), now, 0)
         }
 
         fun restore(
             id: UUID, source: SourceSystem, sourcePersonId: String, firstName: String, lastName: String, accountName: String?,
             serviceSystem: String?, status: AccountStatus, statusSince: LocalDate, stateVersion: Long, relationships: List<Relationship>,
             appliedRoles: Set<String>, appliedEntitlements: Set<String>, createdAt: Instant, version: Long,
+            serviceEnvironment: PortalEnvironment? = null,
         ) = Account(
-            id, source, sourcePersonId, firstName, lastName, accountName, serviceSystem, status, statusSince, stateVersion, relationships,
+            id, source, sourcePersonId, firstName, lastName, accountName, serviceSystem, serviceEnvironment, status, statusSince, stateVersion, relationships,
             appliedRoles, appliedEntitlements, createdAt, version,
         )
     }

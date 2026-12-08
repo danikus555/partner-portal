@@ -16,6 +16,7 @@ import ee.tlu.accountservice.api.model.SourceSystemDto
 import ee.tlu.accountservice.application.AccountService
 import ee.tlu.accountservice.application.ProvisioningService
 import ee.tlu.accountservice.application.RelationshipSetCommand
+import ee.tlu.accountservice.domain.PortalEnvironment
 import ee.tlu.accountservice.domain.Account
 import ee.tlu.accountservice.domain.AccountRole
 import ee.tlu.accountservice.domain.AccountStatus
@@ -48,6 +49,7 @@ class AccountController(private val accounts: AccountService) : AccountsApi {
                     )
                 },
                 r.serviceSystem,
+                r.serviceEnvironment?.let { PortalEnvironment.valueOf(it.value) },
             ),
         )
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(
@@ -83,6 +85,7 @@ class AccountController(private val accounts: AccountService) : AccountsApi {
         },
         accountName = accountName,
         serviceSystem = serviceSystem,
+        serviceEnvironment = serviceEnvironment?.name,
         email = accountName,
         displayName = displayName.takeIf { status != AccountStatus.DELETED },
         nextActivation = accounts.nextActivation(this)?.toOffset(),

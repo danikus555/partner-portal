@@ -3,6 +3,7 @@ package ee.tlu.partnerservice.application
 import ee.tlu.partnerservice.access.application.CreateAccessRequestCommand
 import ee.tlu.partnerservice.access.domain.AccessRequestStatus
 import ee.tlu.partnerservice.access.domain.AffiliationType
+import ee.tlu.partnerservice.access.domain.SystemEnvironment
 import ee.tlu.partnerservice.access.domain.IdentityMatchStatus
 import ee.tlu.partnerservice.accountsync.domain.AccountSyncStatus
 import ee.tlu.partnerservice.accountsync.domain.ReportedAccountStatus
@@ -54,10 +55,11 @@ class Phase1LifecycleTest {
         nationalId: String = MARI,
         affiliations: Set<AffiliationType> = setOf(AffiliationType.PARTNER),
         serviceSystem: String? = null,
+        serviceEnvironment: SystemEnvironment? = null,
     ) = world.access.create(
         CreateAccessRequestCommand(
             agreement.id, first, "Kask", email, "EE", nationalId, affiliations, setOf("APP-WIFI"), from, until,
-            serviceSystem = serviceSystem,
+            serviceSystem = serviceSystem, serviceEnvironment = serviceEnvironment,
         ),
         Fixtures.MANAGER,
     )
@@ -136,9 +138,12 @@ class Phase1LifecycleTest {
 
     @Test
     fun `a service account request is synced as its own account, apart from the person's named account`() {
-        val agreement = approvedAgreement()
+        val agreement = approvedAgreement(type = AgreementType.COOPERATION)
         val named = request(agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31))
-        val service = request(agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31), serviceSystem = "Moodle")
+        val service = request(
+            agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31),
+            affiliations = setOf(AffiliationType.DEVELOPER), serviceSystem = "Moodle", serviceEnvironment = SystemEnvironment.TEST,
+        )
         assertEquals("moodle", service.serviceSystem)
         assertEquals(named.personId, service.personId, "the person stays the responsible user")
 
@@ -151,6 +156,7 @@ class Phase1LifecycleTest {
         assertEquals(listOf(named.id.toString()), personal.relationships.map { it.relationshipId })
         val serviceCall = world.accountService.lastFor(service.id)
         assertEquals("moodle", serviceCall.serviceSystem)
+        assertEquals("TEST", serviceCall.serviceEnvironment)
         assertEquals(listOf(service.id.toString()), serviceCall.relationships.map { it.relationshipId })
         assertNotNull(world.access.serviceAccount(world.access.get(service.id)))
 
@@ -162,9 +168,12 @@ class Phase1LifecycleTest {
 
     @Test
     fun `a service system must be a short slug`() {
-        val agreement = approvedAgreement()
+        val agreement = approvedAgreement(type = AgreementType.COOPERATION)
         assertFailsWith<InvalidInputException> {
-            request(agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31), serviceSystem = "moodle@tlu.ee")
+            request(
+                agreement, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31),
+                affiliations = setOf(AffiliationType.DEVELOPER), serviceSystem = "moodle@tlu.ee", serviceEnvironment = SystemEnvironment.TEST,
+            )
         }
     }
 

@@ -127,8 +127,8 @@ class AccessRequestTest {
     fun `extra access to other systems is kept with the request and free text goes on anonymisation`() {
         val extra = AdditionalAccess.of(setOf(ExternalSystem.OIS, ExternalSystem.OTHER), " Zoom ", " Teacher role in ÕIS ")
         val r = AccessRequest.create(
-            UUID.randomUUID(), terms(), person, IdentityMatchStatus.NEW_PERSON, personId, emptyList(),
-            setOf(AffiliationType.PARTNER), emptySet(), agreementPeriod, Fixtures.MANAGER, Fixtures.NOW, extra,
+            UUID.randomUUID(), terms(teaching = true), person, IdentityMatchStatus.NEW_PERSON, personId, emptyList(),
+            setOf(AffiliationType.PARTNER, AffiliationType.LECTURER), emptySet(), agreementPeriod, Fixtures.MANAGER, Fixtures.NOW, extra,
         )
         assertEquals(setOf(ExternalSystem.OIS, ExternalSystem.OTHER), r.additionalAccess.systems)
         assertEquals("Zoom", r.additionalAccess.otherSystems)

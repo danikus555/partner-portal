@@ -4,6 +4,7 @@ import ee.tlu.partnerservice.access.application.AccessRequestRepository
 import ee.tlu.partnerservice.access.domain.AccessRequest
 import ee.tlu.partnerservice.access.domain.AccessRequestStatus
 import ee.tlu.partnerservice.access.domain.AdditionalAccess
+import ee.tlu.partnerservice.access.domain.SystemEnvironment
 import ee.tlu.partnerservice.access.domain.ExternalSystem
 import ee.tlu.partnerservice.access.domain.AffiliationType
 import ee.tlu.partnerservice.access.domain.IdentityMatchStatus
@@ -69,6 +70,8 @@ class AccessRequestEntity(
     var extraSystemsOther: String? = null,
     var extraAccessComment: String? = null,
     var serviceSystem: String? = null,
+    @Enumerated(EnumType.STRING) var serviceEnvironment: SystemEnvironment? = null,
+    @Convert(converter = StringSetConverter::class) var extraEnvironments: Set<String> = emptySet(),
 )
 
 interface AccessRequestJpaRepository : JpaRepository<AccessRequestEntity, UUID> {
@@ -153,6 +156,8 @@ class AccessRequestPersistenceAdapter(private val jpa: AccessRequestJpaRepositor
             extraSystemsOther = request.additionalAccess.otherSystems
             extraAccessComment = request.additionalAccess.comment
             serviceSystem = request.serviceSystem
+            serviceEnvironment = request.serviceEnvironment
+            extraEnvironments = request.additionalAccess.environments.map { it.name }.toSet()
         }
         return jpa.saveAndFlush(entity).toDomain()
     }
@@ -177,7 +182,11 @@ class AccessRequestPersistenceAdapter(private val jpa: AccessRequestJpaRepositor
         decidedAt = decidedAt,
         decisionReason = decisionReason,
         version = version ?: 0,
-        additionalAccess = AdditionalAccess(extraSystems.map { ExternalSystem.valueOf(it) }.toSet(), extraSystemsOther, extraAccessComment),
+        additionalAccess = AdditionalAccess(
+            extraSystems.map { ExternalSystem.valueOf(it) }.toSet(), extraSystemsOther, extraAccessComment,
+            extraEnvironments.map { SystemEnvironment.valueOf(it) }.toSet(),
+        ),
         serviceSystem = serviceSystem,
+        serviceEnvironment = serviceEnvironment,
     )
 }

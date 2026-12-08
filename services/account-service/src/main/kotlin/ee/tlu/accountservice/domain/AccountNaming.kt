@@ -55,10 +55,13 @@ class ServiceAccountNameTemplate(private val environment: PortalEnvironment, pri
         }
     }
 
-    val template get() = if (environment == PortalEnvironment.TEST) test else live
+    val template get() = templateFor(environment)
 
-    fun nameFor(system: String, isTaken: (String) -> Boolean): String {
-        val base = template.replace("{system}", AccountNameTemplate.normalise(system))
+    fun templateFor(env: PortalEnvironment) = if (env == PortalEnvironment.TEST) test else live
+
+    /** [env] is the environment the account is ordered for; without one the portal's own environment is used. */
+    fun nameFor(system: String, isTaken: (String) -> Boolean, env: PortalEnvironment? = null): String {
+        val base = templateFor(env ?: environment).replace("{system}", AccountNameTemplate.normalise(system))
         if (!isTaken(base)) return base
         val (local, domain) = base.split('@', limit = 2)
         return (2..AccountNameTemplate.MAX_SUFFIX).asSequence().map { "$local$it@$domain" }.firstOrNull { !isTaken(it) }

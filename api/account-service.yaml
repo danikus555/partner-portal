@@ -215,6 +215,12 @@ components:
             Set for a service account: an account for this system (e.g. moodle) rather than the person's
             own account, named from the service template (moodle.test.partner@... in TEST, moodle.partner@...
             in LIVE). The names are those of the responsible person.
+        serviceEnvironment:
+          type: string
+          enum: [TEST, LIVE]
+          description: |
+            Environment of the system the service account is for. TEST names it from the test template
+            (moodle.test.partner@...), LIVE from the live one. Leave empty to use the portal's PORTAL_ENVIRONMENT.
 
     Relationship:
       type: object
@@ -262,6 +268,9 @@ components:
         serviceSystem:
           type: string
           description: Set for a service account (the system it is for)
+        serviceEnvironment:
+          type: string
+          description: TEST or LIVE for a service account ordered for that environment
         status: { $ref: '#/components/schemas/AccountStatus' }
         statusSince: { type: string, format: date }
         roles:

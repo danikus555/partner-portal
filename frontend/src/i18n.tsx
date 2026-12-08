@@ -92,18 +92,18 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   )
 }
 
-/** Language choice in the header; hidden when only one language is configured. */
+/** Language buttons in the header (ET | EN); hidden when only one language is configured. */
 export function LanguageSwitch() {
   const { language, setLanguage } = useI18n()
   if (config.languages.length < 2) return null
   return (
-    <label className="theme-switch">
-      <span>{t('Language')}</span>
-      <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-        {config.languages.map((lang) => (
-          <option key={lang} value={lang} lang={lang}>{languageName(lang)}</option>
-        ))}
-      </select>
-    </label>
+    <div className="language-switch" role="group" aria-label={t('Language')}>
+      {config.languages.map((lang) => (
+        <button key={lang} type="button" lang={lang} title={languageName(lang)} aria-pressed={lang === language}
+          className={lang === language ? 'active' : 'secondary'} onClick={() => setLanguage(lang)}>
+          {lang.toUpperCase()}
+        </button>
+      ))}
+    </div>
   )
 }
