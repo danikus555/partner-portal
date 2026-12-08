@@ -1,4 +1,4 @@
-// Local development defaults. In Docker this file is generated at container start from environment variables.
+// Local development values (they mirror .env.example). In Docker this file is generated at container start from environment variables.
 window.__PORTAL_CONFIG__ = {
   oidcAuthority: 'http://localhost:8081/realms/tlu',
   oidcClientId: 'partner-portal-ui',
@@ -6,5 +6,11 @@ window.__PORTAL_CONFIG__ = {
   apiBaseUrl: '',
   orgName: 'Tallinn University',
   orgShortName: 'TLÜ',
-  logoUrl: '/branding/logo.svg',
+  logoUrl: '/branding/logo-light.png',
+  logoDarkUrl: '/branding/logo-dark.png',
+  languages: ['et', 'en'],
+  defaultLanguage: 'et',
+  serviceSystems: 'ois:ÕIS,moodle:Moodle,virosoft:Virosoft',
+  namedAccountTemplate: '{firstName}.{lastName}@tlu.ee',
+  serviceAccountTemplate: '{system}.test.partner@tlu.ee',
 }

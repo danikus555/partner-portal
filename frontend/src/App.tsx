@@ -3,6 +3,7 @@ import { config } from './config'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { useSession } from './auth/AuthContext'
 import { ThemeSwitch } from './components/theme'
+import { LanguageSwitch, t } from './i18n'
 import { AgreementPage } from './pages/AgreementPage'
 import { HomePage } from './pages/HomePage'
 import { PartnerDetailPage } from './pages/PartnerDetailPage'
@@ -13,17 +14,17 @@ import { ReportsPage } from './pages/ReportsPage'
 
 function RequireStaff({ children }: { children: ReactNode }) {
   const session = useSession()
-  if (session.isLoading) return <p className="muted">Loading…</p>
+  if (session.isLoading) return <p className="muted">{t('Loading…')}</p>
   if (!session.isAuthenticated) {
     return (
       <section className="card">
-        <h2>Sign in required</h2>
-        <button onClick={session.signIn}>Sign in with your {config.orgShortName} account</button>
+        <h2>{t('Sign in required')}</h2>
+        <button onClick={session.signIn}>{t('Sign in with your {org} account')}</button>
       </section>
     )
   }
   if (!session.user || session.user.roles.length === 0) {
-    return <section className="card"><h2>No access</h2><p>Your account has no partner portal role. Ask the {config.orgShortName} IT service desk.</p></section>
+    return <section className="card"><h2>{t('No access')}</h2><p>{t('Your account has no partner portal role. Ask the {org} IT service desk.')}</p></section>
   }
   return <>{children}</>
 }
@@ -32,36 +33,38 @@ function RequireStaff({ children }: { children: ReactNode }) {
 function AuthCallback() {
   const session = useSession()
   if (session.isAuthenticated && !session.isLoading) return <Navigate to="/staff/partners" replace />
-  return <p className="muted">Signing in…</p>
+  return <p className="muted">{t('Signing in…')}</p>
 }
 
 function Header() {
   const session = useSession()
   return (
     <header className="topbar">
-      <a href="#main" className="skip-link">Skip to content</a>
-      <Link to="/" className="brand" aria-label={`${config.orgName} partner portal, home`}>
-        {config.logoUrl && <img src={config.logoUrl} alt="" className="logo" />}
-        <span className="brand-title"><span className="brand-org">{config.orgShortName}</span><span className="brand-name">Partner portal</span></span>
+      <a href="#main" className="skip-link">{t('Skip to content')}</a>
+      <Link to="/" className="brand" aria-label={t('{orgName} partner portal, home')}>
+        {config.logoUrl && <img src={config.logoUrl} alt="" className={`logo logo-light${config.logoDarkUrl ? ' has-dark' : ''}`} />}
+        {config.logoUrl && config.logoDarkUrl && <img src={config.logoDarkUrl} alt="" className="logo logo-dark has-dark" />}
+        <span className="brand-title">{config.orgShortName && <span className="brand-org">{config.orgShortName}</span>}<span className="brand-name">{t('Partner portal')}</span></span>
       </Link>
       {session.isAuthenticated && session.user && (
         <nav>
-          <NavLink to="/staff/partners">Partners</NavLink>
-          <NavLink to="/staff/access-requests">Access requests</NavLink>
-          <NavLink to="/staff/provisioning">Accounts</NavLink>
-          {(session.hasRole('AUDITOR') || session.hasRole('PARTNER_MANAGER')) && <NavLink to="/staff/reports">Reports</NavLink>}
-          {(session.hasRole('AUDITOR') || session.hasRole('PARTNER_MANAGER')) && <NavLink to="/staff/audit">Audit</NavLink>}
+          <NavLink to="/staff/partners">{t('Partners')}</NavLink>
+          <NavLink to="/staff/access-requests">{t('Access requests')}</NavLink>
+          <NavLink to="/staff/provisioning">{t('Accounts')}</NavLink>
+          {(session.hasRole('AUDITOR') || session.hasRole('PARTNER_MANAGER')) && <NavLink to="/staff/reports">{t('Reports')}</NavLink>}
+          {(session.hasRole('AUDITOR') || session.hasRole('PARTNER_MANAGER')) && <NavLink to="/staff/audit">{t('Audit')}</NavLink>}
         </nav>
       )}
       <div className="user">
+        <LanguageSwitch />
         <ThemeSwitch />
         {session.isAuthenticated ? (
           <>
             <span title={session.user?.roles.join(', ')}>{session.user?.displayName ?? session.user?.userId}</span>
-            <button className="secondary" onClick={session.signOut}>Sign out</button>
+            <button className="secondary" onClick={session.signOut}>{t('Sign out')}</button>
           </>
         ) : (
-          <button className="secondary" onClick={session.signIn}>Staff sign in</button>
+          <button className="secondary" onClick={session.signIn}>{t('Staff sign in')}</button>
         )}
       </div>
     </header>
@@ -85,7 +88,7 @@ export function App() {
           <Route path="/staff/provisioning" element={<RequireStaff><ProvisioningPage /></RequireStaff>} />
           <Route path="/staff/reports" element={<RequireStaff><ReportsPage /></RequireStaff>} />
           <Route path="/staff/audit" element={<RequireStaff><AuditPage /></RequireStaff>} />
-          <Route path="*" element={<p>Page not found. <Link to="/">Start</Link></p>} />
+          <Route path="*" element={<p>{t('Page not found.')} <Link to="/">{t('Start')}</Link></p>} />
         </Routes>
       </main>
     </BrowserRouter>

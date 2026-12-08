@@ -3,6 +3,7 @@ import { accountApi, api, describeError, unwrap, type AccountSchemas, type Schem
 import { useSession } from '../auth/AuthContext'
 import { formatDate, ErrorBox, Field, Section, StatusBadge } from '../components/ui'
 import { AccessRequestTable } from './AccessRequestTable'
+import { t } from '../i18n'
 
 export function AccessRequestsPage() {
   const [status, setStatus] = useState<Schemas['AccessRequestStatus'] | ''>('PENDING_APPROVAL')
@@ -22,11 +23,11 @@ export function AccessRequestsPage() {
   }, [load])
 
   return (
-    <Section title="Access requests">
-      <Field label="Status">
+    <Section title={t('Access requests')}>
+      <Field label={t('Status')}>
         <select value={status} onChange={(e) => setStatus(e.target.value as Schemas['AccessRequestStatus'] | '')}>
-          <option value="">All</option>
-          {['MANUAL_REVIEW', 'PENDING_APPROVAL', 'APPROVED', 'REVOKED', 'EXPIRED'].map((s) => <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}
+          <option value="">{t('All')}</option>
+          {['MANUAL_REVIEW', 'PENDING_APPROVAL', 'APPROVED', 'REVOKED', 'EXPIRED'].map((s) => <option key={s} value={s}>{t(s.replaceAll('_', ' '))}</option>)}
         </select>
       </Field>
       <ErrorBox message={error} />
@@ -70,24 +71,24 @@ export function ProvisioningPage() {
 
   return (
     <>
-      <Section title={`Waiting for confirmation (${waiting.length})`}>
+      <Section title={t('Waiting for confirmation ({count})', { count: waiting.length })}>
         <p className="muted">
-          People added to an agreement appear under Accounts only after a manager confirms them here or on the agreement page.
+          {t('People added to an agreement appear under Accounts only after a manager confirms them here or on the agreement page.')}
         </p>
         <AccessRequestTable requests={waiting} onChanged={load} onError={setError} showAgreement />
       </Section>
 
-      <Section title="Accounts" actions={<button className="secondary" onClick={() => void load()}>Refresh</button>}>
-        <p className="muted">Kept by the account service. Accounts are enabled at 05:00 on the first day and disabled at 23:59 on the last day of a relationship.</p>
+      <Section title={t('Accounts')} actions={<button className="secondary" onClick={() => void load()}>{t('Refresh')}</button>}>
+        <p className="muted">{t('Kept by the account service. Accounts are enabled at 05:00 on the first day and disabled at 23:59 on the last day of a relationship.')}</p>
         <ErrorBox message={error} />
         <table>
-          <thead><tr><th>Account</th><th>Name</th><th>Source</th><th>Status</th><th>Since</th><th>Roles</th><th>Next activation</th></tr></thead>
+          <thead><tr><th>{t('Account')}</th><th>{t('Name')}</th><th>{t('Source')}</th><th>{t('Status')}</th><th>{t('Since')}</th><th>{t('Roles')}</th><th>{t('Next activation')}</th></tr></thead>
           <tbody>
             {accounts?.items.map((a) => (
               <tr key={`${a.source}-${a.sourcePersonId}`}>
                 <td>{a.accountName}</td>
                 <td>{a.displayName}</td>
-                <td>{a.source.replaceAll('_', ' ')}</td>
+                <td>{t(a.source.replaceAll('_', ' '))}</td>
                 <td><StatusBadge status={a.status} /></td>
                 <td>{a.statusSince}</td>
                 <td>{a.roles.join(', ')}</td>
@@ -98,21 +99,21 @@ export function ProvisioningPage() {
         </table>
       </Section>
 
-      <Section title="Directory provisioning">
-        <p className="muted">Changes to AD / Entra ID, processed asynchronously. Until a directory is connected, the logging adapter confirms them.</p>
+      <Section title={t('Directory provisioning')}>
+        <p className="muted">{t('Changes to AD / Entra ID, processed asynchronously. Until a directory is connected, the logging adapter confirms them.')}</p>
         <table>
-          <thead><tr><th>Requested</th><th>Action</th><th>Account</th><th>Enabled</th><th>Activation</th><th>Roles</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>{t('Requested')}</th><th>{t('Action')}</th><th>{t('Account')}</th><th>{t('Enabled')}</th><th>{t('Activation')}</th><th>{t('Roles')}</th><th>{t('Status')}</th><th /></tr></thead>
           <tbody>
             {jobs?.items.map((j) => (
               <tr key={j.jobId}>
                 <td>{formatDate(j.requestedAt)}</td>
-                <td>{j.action.replaceAll('_', ' ')}</td>
+                <td>{t(j.action.replaceAll('_', ' '))}</td>
                 <td>{j.accountName}</td>
                 <td>{j.desiredAccountEnabled ? 'yes' : 'no'}</td>
                 <td>{formatDate(j.activationAt)}</td>
                 <td>{j.roles?.join(', ')}</td>
                 <td><StatusBadge status={j.status} />{j.lastError && <><br /><small className="muted">{j.lastError}</small></>}</td>
-                <td>{(j.status === 'FAILED' || j.status === 'DEAD_LETTER') && session.hasRole('PARTNER_MANAGER') && <button onClick={() => retry(j.jobId)}>Retry</button>}</td>
+                <td>{(j.status === 'FAILED' || j.status === 'DEAD_LETTER') && session.hasRole('PARTNER_MANAGER') && <button onClick={() => retry(j.jobId)}>{t('Retry')}</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -131,10 +132,10 @@ export function AuditPage() {
   }, [])
 
   return (
-    <Section title="Audit trail">
+    <Section title={t('Audit trail')}>
       <ErrorBox message={error} />
       <table>
-        <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Object</th><th>Details</th></tr></thead>
+        <thead><tr><th>{t('Time')}</th><th>{t('Actor')}</th><th>{t('Action')}</th><th>{t('Object')}</th><th>{t('Details')}</th></tr></thead>
         <tbody>
           {page?.items.map((e) => (
             <tr key={e.id}>

@@ -85,7 +85,7 @@ class RegistrationController(private val partners: PartnerService) : Registratio
             ),
         )
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(
-            RegistrationReceiptDto(reference, "Thank you. TLÜ will review the registration and contact you."),
+            RegistrationReceiptDto(reference, "Thank you. We will review the registration and contact you."),
         )
     }
 }

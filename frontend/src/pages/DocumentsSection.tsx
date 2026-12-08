@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, describeError, downloadFile, unwrap, viewFile, type Schemas } from '../api/client'
 import { Field, formatDate, Section, StatusBadge } from '../components/ui'
+import { t } from '../i18n'
 
 const ACCEPT = '.pdf,.docx,.png,.jpg,.jpeg'
 const MAX_BYTES = 10 * 1024 * 1024
@@ -27,11 +28,11 @@ const clean = (d: Details) => ({ description: d.description.trim() || undefined,
 function DetailsFields({ value, onChange }: { value: Details; onChange: (d: Details) => void }) {
   return (
     <>
-      <Field label="Description" className="grow">
-        <input value={value.description} maxLength={500} placeholder="e.g. Signed contract" onChange={(e) => onChange({ ...value, description: e.target.value })} />
+      <Field label={t('Description')} className="grow">
+        <input value={value.description} maxLength={500} placeholder={t('e.g. Signed contract')} onChange={(e) => onChange({ ...value, description: e.target.value })} />
       </Field>
-      <Field label="Link (URL)" className="grow">
-        <input type="url" value={value.link} maxLength={500} placeholder="https://…" aria-invalid={!isWebLink(value.link)}
+      <Field label={t('Link (URL)')} className="grow">
+        <input type="url" value={value.link} maxLength={500} placeholder={t('https://…')} aria-invalid={!isWebLink(value.link)}
           onChange={(e) => onChange({ ...value, link: e.target.value })} />
       </Field>
     </>
@@ -80,9 +81,9 @@ export function DocumentsSection({ agreementId, canUpload, onError }: {
   async function upload(e: FormEvent) {
     e.preventDefault()
     const file = fileInput.current?.files?.[0]
-    if (!file) return onError('Choose a file first.')
-    if (file.size > MAX_BYTES) return onError('The file is larger than 10 MB.')
-    if (!isWebLink(details.link)) return onError('The link must be a full http(s) address.')
+    if (!file) return onError(t('Choose a file first.'))
+    if (file.size > MAX_BYTES) return onError(t('The file is larger than 10 MB.'))
+    if (!isWebLink(details.link)) return onError(t('The link must be a full http(s) address.'))
     setBusy(true)
     await run(async () => {
       const form = new FormData()
@@ -103,7 +104,7 @@ export function DocumentsSection({ agreementId, canUpload, onError }: {
   function saveDetails(e: FormEvent) {
     e.preventDefault()
     if (!editing) return
-    if (!isWebLink(editing.details.link)) return onError('The link must be a full http(s) address.')
+    if (!isWebLink(editing.details.link)) return onError(t('The link must be a full http(s) address.'))
     void run(async () => {
       unwrap(await api.PATCH('/api/v1/documents/{documentId}', { params: { path: { documentId: editing.id } }, body: clean(editing.details) }))
       setEditing(null)
@@ -117,20 +118,20 @@ export function DocumentsSection({ agreementId, canUpload, onError }: {
   const columns = canUpload ? 6 : 5
 
   return (
-    <Section title="Documents">
+    <Section title={t('Documents')}>
       {documents.length > 0 ? (
         <table>
-          <thead><tr><th>File</th><th>Description</th><th>Size</th><th>Uploaded</th><th>Kept in</th>{canUpload && <th><span className="visually-hidden">Actions</span></th>}</tr></thead>
+          <thead><tr><th>{t('File')}</th><th>{t('Description')}</th><th>{t('Size')}</th><th>{t('Uploaded')}</th><th>{t('Kept in')}</th>{canUpload && <th><span className="visually-hidden">{t('Actions')}</span></th>}</tr></thead>
           <tbody>
             {documents.map((d) => editing?.id === d.id ? (
               <tr key={d.id}>
                 <td colSpan={columns}>
                   <form className="form-row" onSubmit={saveDetails} aria-label={`Details of ${d.fileName}`}>
-                    <Field label="File"><span className="field-value">{d.fileName}</span></Field>
+                    <Field label={t('File')}><span className="field-value">{d.fileName}</span></Field>
                     <DetailsFields value={editing.details} onChange={(details) => setEditing({ id: d.id, details })} />
                     <div className="form-actions">
-                      <button type="submit">Save</button>
-                      <button type="button" className="secondary" onClick={() => setEditing(null)}>Cancel</button>
+                      <button type="submit">{t('Save')}</button>
+                      <button type="button" className="secondary" onClick={() => setEditing(null)}>{t('Cancel')}</button>
                     </div>
                   </form>
                 </td>
@@ -138,19 +139,19 @@ export function DocumentsSection({ agreementId, canUpload, onError }: {
             ) : (
               <tr key={d.id}>
                 <td>
-                  <button type="button" className="link" title="Open to read (DOCX files are downloaded)"
+                  <button type="button" className="link" title={t('Open to read (DOCX files are downloaded)')}
                     onClick={() => viewFile(`/api/v1/documents/${d.id}/content`, d.fileName, d.contentType).catch((e) => onError(describeError(e)))}>
                     {d.fileName}
                   </button>
                   {' '}
                   <button type="button" className="link small" aria-label={`Download ${d.fileName}`}
                     onClick={() => downloadFile(`/api/v1/documents/${d.id}/content`, d.fileName).catch((e) => onError(describeError(e)))}>
-                    Download
+                    {t('Download')}
                   </button>
                 </td>
                 <td>
                   {d.description}
-                  {d.link && <>{d.description && <br />}<a href={d.link} target="_blank" rel="noopener noreferrer">Open link</a></>}
+                  {d.link && <>{d.description && <br />}<a href={d.link} target="_blank" rel="noopener noreferrer">{t('Open link')}</a></>}
                 </td>
                 <td>{size(d.sizeBytes)}</td>
                 <td>{d.uploadedBy}, {formatDate(d.uploadedAt)}</td>
@@ -158,12 +159,12 @@ export function DocumentsSection({ agreementId, canUpload, onError }: {
                 {canUpload && (
                   <td className="row-actions">
                     <button type="button" className="secondary" onClick={() => setEditing({ id: d.id, details: { description: d.description ?? '', link: d.link ?? '' } })}>
-                      Edit
+                      {t('Edit')}
                     </button>
                     {d.archiveStatus === 'LOCAL' && (
                       <button type="button" className="secondary" disabled={!register?.connected} onClick={() => void send(d.id)}
-                        title={register?.connected ? `Send the file to ${registerName}` : `${registerName} is not connected yet`}>
-                        Send to {registerName}
+                        title={register?.connected ? t('Send the file to {register}', { register: registerName }) : t('{register} is not connected yet', { register: registerName })}>
+                        {t('Send to {register}', { register: registerName })}
                       </button>
                     )}
                   </td>
@@ -173,21 +174,21 @@ export function DocumentsSection({ agreementId, canUpload, onError }: {
           </tbody>
         </table>
       ) : (
-        <p className="muted">No documents yet.</p>
+        <p className="muted">{t('No documents yet.')}</p>
       )}
       {canUpload && (
-        <form onSubmit={upload} aria-label="Add a document">
-          <h3>Add a document</h3>
+        <form onSubmit={upload} aria-label={t('Add a document')}>
+          <h3>{t('Add a document')}</h3>
           <div className="form-row">
-            <Field label="File" hint="PDF, DOCX, PNG or JPEG, up to 10 MB"><input type="file" accept={ACCEPT} ref={fileInput} required /></Field>
+            <Field label={t('File')} hint={t('PDF, DOCX, PNG or JPEG, up to 10 MB')}><input type="file" accept={ACCEPT} ref={fileInput} required /></Field>
             <DetailsFields value={details} onChange={setDetails} />
-            <div className="form-actions"><button type="submit" disabled={busy}>{busy ? 'Uploading…' : 'Upload'}</button></div>
+            <div className="form-actions"><button type="submit" disabled={busy}>{busy ? t('Uploading…') : t('Upload')}</button></div>
           </div>
         </form>
       )}
       <p className="muted">
-        Kept in the portal and deleted 6 months after the agreement ends.
-        {register && !register.connected && <> "Send to {registerName}" becomes available when {registerName} is connected.</>}
+        {t('Kept in the portal and deleted 6 months after the agreement ends.')}
+        {register && !register.connected && <> {t('"Send to {register}" becomes available when {register} is connected.', { register: registerName })}</>}
       </p>
     </Section>
   )

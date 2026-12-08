@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
+import { t } from '../i18n'
 
 export function StatusBadge({ status }: { status: string }) {
-  return <span className={`badge badge-${status.toLowerCase()}`}>{status.replaceAll('_', ' ')}</span>
+  return <span className={`badge badge-${status.toLowerCase()}`}>{t(status.replaceAll('_', ' '))}</span>
 }
 
 export function ErrorBox({ message }: { message?: string }) {

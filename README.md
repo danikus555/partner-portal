@@ -291,9 +291,35 @@ committed files.
 `OIDC_CLIENT_ID`, `OIDC_SCOPE` and the branding variables. nginx sends `/api/v1/accounts` and
 `/api/v1/provisioning` to the account service and the rest of `/api` to the partner service.
 
-The organisation name and logo are configuration, not code: `ORG_NAME` (`Tallinn University`),
-`ORG_SHORT_NAME` (`TLÜ`, used in sentences) and `ORG_LOGO` (`/branding/logo.svg`). Put the logo file in
-[`branding/`](branding/README.md); Compose mounts that folder into the UI container.
+### One system for any organisation
+
+The partner service, account service and UI hold no organisation in code. TLÜ is a configuration:
+
+| What | Where | TLÜ value |
+|---|---|---|
+| Name in the UI and report PDFs | `.env` `ORG_NAME`, `ORG_SHORT_NAME` | `Tallinn University`, `TLÜ` |
+| Logos for light and dark mode | `branding/` files, `.env` `ORG_LOGO`, `ORG_LOGO_DARK` | `logo-light.png`, `logo-dark.png` |
+| Favicon | `branding/favicon.ico`, `favicon-32.png`, `apple-touch-icon.png` | the TLÜ arch |
+| Colours and fonts | `branding/theme.css` | TLÜ visual identity |
+| UI languages | `branding/i18n/<lang>.json`, `.env` `UI_LANGUAGES`, `UI_DEFAULT_LANGUAGE` | `et,en`, default `et` |
+| Named accounts | `.env` `ACCOUNT_NAME_TEMPLATE` | `{firstName}.{lastName}@tlu.ee` |
+| Service accounts | `.env` `PORTAL_ENVIRONMENT` (`TEST`/`LIVE`), `SERVICE_ACCOUNT_NAME_TEMPLATE_TEST`, `_LIVE` | `{system}.test.partner@tlu.ee`, `{system}.partner@tlu.ee` |
+| Systems offered for service accounts | `.env` `UI_SERVICE_SYSTEMS` | `ois:ÕIS,moodle:Moodle,virosoft:Virosoft` |
+
+Another organisation replaces the `branding/` folder and these `.env` lines; nothing is rebuilt.
+
+**Named or service account.** When a partner employee is added to an agreement (partner service,
+teaching, cooperation, developer or other work), the manager chooses a *named account*
+(`name.surname@tlu.ee`) or a *service account for a system* (ÕIS, Moodle, Virosoft or another slug).
+A service account is its own account in the account service, named from the TEST or LIVE template,
+e.g. `moodle.test.partner@tlu.ee`; the person stays the responsible user and the account follows the
+validity of that one request.
+
+**Languages.** The backend and its API stay in English. The UI's English text is the key, and
+`branding/i18n/et.json` maps it to Estonian (`{ "Partners": "Partnerid" }`). A missing entry falls back
+to English; `{org}` is filled from `ORG_SHORT_NAME`. Add a language by adding `<lang>.json` and listing it in
+`UI_LANGUAGES`; the header then offers a language switch, remembered in the browser.
+`frontend/src/i18n.test.ts` fails when a UI text has no Estonian entry.
 Colours and fonts are in [`branding/theme.css`](branding/theme.css): the TLÜ visual identity (design
 red `#d0043c` as the accent, black, white and the TLÜ greys; Minion Pro / Times New Roman for headings,
 Arial for text). Replace that file for another organisation; without it the UI uses neutral colours.
