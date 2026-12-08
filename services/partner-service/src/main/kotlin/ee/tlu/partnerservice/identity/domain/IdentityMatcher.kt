@@ -15,12 +15,16 @@ sealed interface MatchResult {
     data object NoMatch : MatchResult
     data class Matched(val personId: UUID) : MatchResult
     data class Ambiguous(val candidateIds: List<UUID>) : MatchResult
+    /** The national id already belongs to a person with another name: one code, one person. */
+    data class NationalIdTaken(val personId: UUID) : MatchResult
 }
 
 /**
  * Deterministic identity matching (P1.4, P1.7). Pure domain logic, no I/O:
  *
- * 1. Same national id hash -> the same person.
+ * 1. Same national id hash -> the same person, if the first name is the same too (the last name may
+ *    change, e.g. on marriage). Another name with a code already in use is refused
+ *    ([MatchResult.NationalIdTaken]): one code, one person.
  * 2. Otherwise exactly one person with the same e-mail AND the same name -> the same person.
  * 3. Any other partial overlap (same e-mail or same name) -> ambiguous, never auto-created.
  *    A namesake with a different national id is certainly someone else and is ignored; the same
@@ -31,7 +35,11 @@ object IdentityMatcher {
     fun match(claim: IdentityClaim, candidates: Collection<Person>): MatchResult {
         val live = candidates.filterNot { it.isAnonymised }
         claim.nationalIdHash?.let { hash ->
-            live.firstOrNull { it.nationalIdHash == hash }?.let { return MatchResult.Matched(it.id) }
+            live.firstOrNull { it.nationalIdHash == hash }?.let {
+                // a changed last name (marriage) is still the same person; another first name is not
+                val samePerson = it.name.firstName.equals(claim.name.firstName, ignoreCase = true)
+                return if (samePerson) MatchResult.Matched(it.id) else MatchResult.NationalIdTaken(it.id)
+            }
         }
         val overlapping = live
             .filter { it.email == claim.email || it.name.sameAs(claim.name) }

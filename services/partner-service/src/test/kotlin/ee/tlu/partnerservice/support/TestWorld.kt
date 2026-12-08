@@ -57,6 +57,7 @@ class TestWorld(start: LocalDate = Fixtures.TODAY) {
         AccountSyncSettings(3, Duration.ofMinutes(1), 50),
     )
     val access = AccessService(requestsRepo, agreements, identity, vault, accounts, audit, clock, ids)
+    val reports = ee.tlu.partnerservice.report.application.ReportService(partnersRepo, agreementsRepo, requestsRepo, accounts, audit, clock, ids)
     val lifecycle = LifecycleService(
         requestsRepo, access, agreements, documents, partners, identity, audit, clock,
         RetentionSettings(Period.ofMonths(6), Period.ofMonths(6)),

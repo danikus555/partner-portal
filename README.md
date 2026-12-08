@@ -165,7 +165,7 @@ the partner, agreement termination, agreement documents, retention, and an appen
 | One service or two? | Two services in one Gradle project (`services/partner-service`, `services/account-service`, shared `services/platform`). |
 | Self-registration | Yes, from the UI; the partner stays PENDING_APPROVAL until the manager accepts it. Later via Entra ID from allowed addresses. |
 | Registry code | Digits only, up to 10 (registrikood as shown on the registry); no check digit validation. |
-| National identifier | Required, with the issuing country. Estonian personal codes are checked digit by digit. Stored AES-256-GCM encrypted (for the later Virosoft lecturer registration), an HMAC for matching, and a masked form (`EE *******6526`) for display. The API never returns it in clear. |
+| National identifier | Required, with the issuing country. One country + code is one person: the same code with another first name is refused (`409 national-id-in-use`); a changed last name is accepted. Only the format is checked (Estonian: 11 digits, no check digit), so test codes such as `11111111111` work. Stored AES-256-GCM encrypted (for the later Virosoft lecturer registration), an HMAC for matching, and a masked form (`EE *******6526`) for display. The API never returns it in clear. |
 | Who approves | The partner manager does all confirmations (partners, agreements, people, access). Roles: public, manager, auditor. |
 | Roles of a person | Partner, plus Lecturer (teaching agreements only) or Developer (cooperation agreements only). Preset from the agreement type; the manager can untick. |
 | Extra access | When adding a person the manager can ask for additional roles, rights or access in other systems (ÕIS, Moodle, other + free text). Stored with the access request; not sent to the account service yet. |
@@ -203,6 +203,23 @@ the web adapters, or if the account service depends on the partner service.
 2. `cd services && ./gradlew compileKotlin` regenerates the Spring interfaces and DTOs; the compiler
    shows which controllers must change.
 3. `cd frontend && npm run generate:api` regenerates the TypeScript types; `tsc` shows UI changes.
+
+### Reports
+
+**Reports** in the menu (manager and auditor): summary, people and accounts, agreements or companies,
+for all companies or one, for a calendar week, month or year or any dates. The page shows key figures,
+pie and bar charts and the table; *CSV*, *PDF* (figures, charts and table) and *JSON* download the same
+report. The same API serves other systems:
+
+```
+GET /api/v1/reports/{SUMMARY|ACCOUNTS|AGREEMENTS|COMPANIES}?period=WEEK|MONTH|YEAR&date=2026-12-08&partnerId=…
+GET /api/v1/reports/{name}/export?format=CSV|PDF|JSON&period=CUSTOM&from=2026-01-01&until=2026-06-30
+```
+
+GDPR: the manager gets people by user name only (no names, e-mails or personal codes); the auditor
+also gets names, e-mails and masked personal codes. Every report is in the audit trail
+(`REPORT_GENERATED` with who, which report and period), and report responses are `Cache-Control: no-store`.
+CSV cells that could start a spreadsheet formula are escaped.
 
 ### Swagger UI (try the APIs in a browser)
 
@@ -336,7 +353,7 @@ Directory writes go behind the account service's `DirectoryGateway` port; add an
   manager changes or confirms anything, every decision is in the audit trail with who and when. Only
   the `account-writer` role may change accounts.
 * **Input validation**: bean validation generated from the OpenAPI schemas plus domain invariants
-  (registry code format, personal code check digit, date ranges, LECTURER only on TEACHING and
+  (registry code format, personal code format, one code per person, date ranges, LECTURER only on TEACHING and
   DEVELOPER only on COOPERATION agreements, document links must be http(s)).
 * **File uploads**: type detected from the content (PDF, DOCX, PNG, JPEG), the name must match,
   file names reduced to a safe base name, size limit, SHA-256 stored, downloads as attachments with
@@ -366,6 +383,20 @@ Directory writes go behind the account service's `DirectoryGateway` port; add an
 * **Logs at INFO with masking**: e-mails, Estonian personal codes and phone numbers are masked in
   every log line; domain objects with personal data mask themselves in `toString()`. Each line has
   the request id.
+
+## Code quality and resource handling
+
+* **Clean architecture**: each module has `domain` (plain Kotlin, no framework), `application` (use
+  cases and ports) and `adapter` (web, persistence, clients). ArchUnit fails the build if a domain class
+  uses Spring or JPA, or a module reaches into another module's adapters.
+* **Connections and sessions**: no code opens a database connection by hand. Spring takes one from the
+  Hikari pool for each transaction and returns it when the transaction ends, also on an exception;
+  `open-in-view` is off, so no connection is held while a response is written. The pool has a connect
+  timeout and leak detection (a connection held > 30 s is logged). HTTP clients have connect and read
+  timeouts. Files and PDF documents are closed with Kotlin `use` (try-with-resources).
+* **Errors**: business errors are typed exceptions mapped in one place to RFC 9457 problems; anything
+  unexpected becomes a generic 500 without details. Background jobs catch failures per item, record them
+  and retry with back-off, so one bad item does not stop the rest. No empty catch blocks.
 
 ## Tests
 

@@ -121,7 +121,7 @@ export function AgreementPage() {
   const addPerson = (e: FormEvent) => {
     e.preventDefault()
     if (!nationalIdOk) {
-      setError(person.nationalIdCountry === 'EE' ? 'The Estonian personal code is not valid.' : 'Enter the national identifier and its 2-letter country code.')
+      setError(person.nationalIdCountry === 'EE' ? 'An Estonian personal code has 11 digits.' : 'Enter the national identifier and its 2-letter country code.')
       return
     }
     if (person.extraAccess && person.systems.includes('OTHER') && !person.otherSystems.trim()) {

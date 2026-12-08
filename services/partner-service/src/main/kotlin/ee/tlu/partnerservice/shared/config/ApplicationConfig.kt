@@ -126,6 +126,15 @@ class ApplicationConfig(private val props: PortalProperties) {
     )
 
     @Bean
+    fun reportService(
+        partners: PartnerRepository, agreements: AgreementRepository, requests: AccessRequestRepository,
+        accounts: AccountSyncService, audit: AuditTrail, clock: Clock, ids: IdGenerator,
+    ) = ee.tlu.partnerservice.report.application.ReportService(partners, agreements, requests, accounts, audit, clock, ids)
+
+    @Bean
+    fun pdfReportWriter() = ee.tlu.partnerservice.report.adapter.export.PdfReportWriter(props.orgName, props.timeZone)
+
+    @Bean
     fun accessService(
         requests: AccessRequestRepository, agreements: AgreementService, identity: IdentityService, nationalIds: NationalIdVault,
         accounts: AccountSyncService, audit: AuditTrail, clock: Clock, ids: IdGenerator,

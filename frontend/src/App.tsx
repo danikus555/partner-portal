@@ -9,6 +9,7 @@ import { PartnerDetailPage } from './pages/PartnerDetailPage'
 import { PartnersPage } from './pages/PartnersPage'
 import { AccessRequestsPage, AuditPage, ProvisioningPage } from './pages/QueuesPages'
 import { RegisterPage } from './pages/RegisterPage'
+import { ReportsPage } from './pages/ReportsPage'
 
 function RequireStaff({ children }: { children: ReactNode }) {
   const session = useSession()
@@ -48,6 +49,7 @@ function Header() {
           <NavLink to="/staff/partners">Partners</NavLink>
           <NavLink to="/staff/access-requests">Access requests</NavLink>
           <NavLink to="/staff/provisioning">Accounts</NavLink>
+          {(session.hasRole('AUDITOR') || session.hasRole('PARTNER_MANAGER')) && <NavLink to="/staff/reports">Reports</NavLink>}
           {(session.hasRole('AUDITOR') || session.hasRole('PARTNER_MANAGER')) && <NavLink to="/staff/audit">Audit</NavLink>}
         </nav>
       )}
@@ -81,6 +83,7 @@ export function App() {
           <Route path="/staff/agreements/:agreementId" element={<RequireStaff><AgreementPage /></RequireStaff>} />
           <Route path="/staff/access-requests" element={<RequireStaff><AccessRequestsPage /></RequireStaff>} />
           <Route path="/staff/provisioning" element={<RequireStaff><ProvisioningPage /></RequireStaff>} />
+          <Route path="/staff/reports" element={<RequireStaff><ReportsPage /></RequireStaff>} />
           <Route path="/staff/audit" element={<RequireStaff><AuditPage /></RequireStaff>} />
           <Route path="*" element={<p>Page not found. <Link to="/">Start</Link></p>} />
         </Routes>

@@ -32,6 +32,16 @@ describe('TLÜ theme (branding/theme.css)', () => {
       for (const ui of [p.border, p.focus]) expect(contrast(ui, background)).toBeGreaterThanOrEqual(3)
     }
     expect(contrast(p['accent-text'], p.accent)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(p['button-text'], p['button-bg'])).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(p['button-border'], p.surface)).toBeGreaterThanOrEqual(3)
+  })
+
+  it('dark mode has black buttons with white text on TLÜ dark grey', () => {
+    for (const dark of all.slice(1)) {
+      expect(dark['button-bg']).toBe('#000000')
+      expect(dark['button-text']).toBe('#ffffff')
+      expect(dark.surface).toBe('#3c4445')
+    }
   })
 
   it('uses the TLÜ design red', () => {

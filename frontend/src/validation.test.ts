@@ -20,8 +20,12 @@ describe('national identifier validation (same rule as the backend)', () => {
   it('checks Estonian personal codes digit by digit', () => {
     expect(isValidNationalId('EE', '49403136526')).toBe(true)
     expect(isValidNationalId('EE', '38001085718')).toBe(true)
-    expect(isValidNationalId('EE', '49403136527')).toBe(false)
+    // no check digit: test codes such as 11111111111 can be typed in
+    expect(isValidNationalId('EE', '49403136527')).toBe(true)
+    expect(isValidNationalId('EE', '11111111111')).toBe(true)
     expect(isValidNationalId('EE', '4940313652')).toBe(false)
+    expect(isValidNationalId('EE', '494031365261')).toBe(false)
+    expect(isValidNationalId('EE', '4940313652A')).toBe(false)
   })
   it('accepts plausible foreign identifiers with a 2-letter country', () => {
     expect(isValidNationalId('FI', '010190-123A')).toBe(true)
