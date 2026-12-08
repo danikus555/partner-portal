@@ -208,6 +208,13 @@ components:
           maxItems: 50
           description: All current relationships from this source. An empty list ends them all.
           items: { $ref: '#/components/schemas/Relationship' }
+        serviceSystem:
+          type: string
+          pattern: '^[a-z0-9-]{1,32}$'
+          description: |
+            Set for a service account: an account for this system (e.g. moodle) rather than the person's
+            own account, named from the service template (moodle.test.partner@... in TEST, moodle.partner@...
+            in LIVE). The names are those of the responsible person.
 
     Relationship:
       type: object
@@ -252,6 +259,9 @@ components:
         accountName: { type: string }
         email: { type: string }
         displayName: { type: string }
+        serviceSystem:
+          type: string
+          description: Set for a service account (the system it is for)
         status: { $ref: '#/components/schemas/AccountStatus' }
         statusSince: { type: string, format: date }
         roles:

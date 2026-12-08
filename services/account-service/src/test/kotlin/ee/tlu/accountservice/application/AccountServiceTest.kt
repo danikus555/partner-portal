@@ -2,6 +2,8 @@ package ee.tlu.accountservice.application
 
 import ee.tlu.accountservice.domain.Account
 import ee.tlu.accountservice.domain.AccountNameTemplate
+import ee.tlu.accountservice.domain.PortalEnvironment
+import ee.tlu.accountservice.domain.ServiceAccountNameTemplate
 import ee.tlu.accountservice.domain.AccountRole
 import ee.tlu.accountservice.domain.AccountStatus
 import ee.tlu.accountservice.domain.JobStatus
@@ -71,7 +73,8 @@ class AccountServiceTest {
     private val accounts = InMemoryAccounts()
     private val jobs = InMemoryJobs(clock)
     private val directory = RecordingDirectory()
-    private val service = AccountService(accounts, jobs, AccountNameTemplate("{firstName}.{lastName}@tlu.ee"), AccountClock(clock, settings), clock, IdGenerator.RANDOM, settings)
+    private val service = AccountService(accounts, jobs, AccountNameTemplate("{firstName}.{lastName}@tlu.ee"),
+        ServiceAccountNameTemplate(PortalEnvironment.TEST, "{system}.test.partner@tlu.ee", "{system}.partner@tlu.ee"), AccountClock(clock, settings), clock, IdGenerator.RANDOM, settings)
     private val provisioning = ProvisioningService(jobs, accounts, directory, clock, WorkerSettings(3, Duration.ofMinutes(1), 50))
     private var version = 0L
 
@@ -137,6 +140,19 @@ class AccountServiceTest {
         put("p1", rel("r1", day, day.plusDays(60)))
         val second = put("p2", rel("r2", day, day.plusDays(60)))
         assertEquals("annika.martinson2@tlu.ee", second.account.accountName)
+    }
+
+    @Test
+    fun `a service account is named after the system and the environment`() {
+        fun service(id: String, system: String) = service.putRelationships(
+            SourceSystem.PARTNER_PORTAL, id,
+            RelationshipSetCommand(UUID.randomUUID(), ++version, "Annika", "Martinson", listOf(rel("r-$id", day, day.plusDays(60))), system),
+        )
+        assertEquals("moodle.test.partner@tlu.ee", service("s1", "moodle").account.accountName)
+        assertEquals("moodle.test.partner2@tlu.ee", service("s2", "moodle").account.accountName)
+        assertEquals("ois.test.partner@tlu.ee", service("s3", "ois").account.accountName)
+        val live = ServiceAccountNameTemplate(PortalEnvironment.LIVE, "{system}.test.partner@tlu.ee", "{system}.partner@tlu.ee")
+        assertEquals("virosoft.partner@tlu.ee", live.nameFor("Virosoft") { false })
     }
 
     @Test

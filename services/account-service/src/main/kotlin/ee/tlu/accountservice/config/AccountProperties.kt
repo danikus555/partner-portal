@@ -11,6 +11,10 @@ data class AccountProperties(
     val security: Security = Security(),
     /** Account names, e.g. "{firstName}.{lastName}@tlu.ee" -> annika.martinson@tlu.ee. */
     val nameTemplate: String = "{firstName}.{lastName}@tlu.ee",
+    /** TEST or LIVE: chooses the service account name template. */
+    val environment: ee.tlu.accountservice.domain.PortalEnvironment = ee.tlu.accountservice.domain.PortalEnvironment.TEST,
+    /** Service accounts (an account for a system), e.g. moodle.test.partner@tlu.ee and moodle.partner@tlu.ee. */
+    val serviceNameTemplate: ServiceNameTemplate = ServiceNameTemplate(),
     val lifecycle: Lifecycle = Lifecycle(),
     val provisioning: Provisioning = Provisioning(),
     val directory: Directory = Directory(),
@@ -22,6 +26,8 @@ data class AccountProperties(
         val displayNameClaim: String = "name",
         val roleMapping: Map<String, String> = emptyMap(),
     )
+
+    data class ServiceNameTemplate(val test: String = "{system}.test.partner@tlu.ee", val live: String = "{system}.partner@tlu.ee")
 
     data class Lifecycle(
         val zone: ZoneId = ZoneId.of("Europe/Tallinn"),

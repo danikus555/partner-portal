@@ -47,6 +47,7 @@ class AccountController(private val accounts: AccountService) : AccountsApi {
                         it.entitlements.orEmpty().toSet(), it.validFrom, it.validUntil,
                     )
                 },
+                r.serviceSystem,
             ),
         )
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(
@@ -81,6 +82,7 @@ class AccountController(private val accounts: AccountService) : AccountsApi {
             )
         },
         accountName = accountName,
+        serviceSystem = serviceSystem,
         email = accountName,
         displayName = displayName.takeIf { status != AccountStatus.DELETED },
         nextActivation = accounts.nextActivation(this)?.toOffset(),
