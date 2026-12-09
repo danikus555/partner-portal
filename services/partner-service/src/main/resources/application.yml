@@ -85,6 +85,8 @@ logging:
   level:
     root: INFO
     org.hibernate.SQL: WARN
+    # HV000271 "@Valid on a container is deprecated" comes from the generated API classes, not our code
+    org.hibernate.validator.internal.metadata.aggregated.CascadingMetaDataBuilder: ERROR
 
 portal:
   # Log files (see logback-spring.xml): audit-, activity- and error-ddMMyyyy.log in LOG_DIR, archived daily

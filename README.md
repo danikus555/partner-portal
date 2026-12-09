@@ -39,6 +39,8 @@ For development with the APIs and Swagger UI on 8080 and 8082:
 `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
 Before putting the portal on a server read [docs/SECURITY.md](docs/SECURITY.md) and run
 `./scripts/check-security.sh`.
+Data survives restarts and updates (volumes or server folders); backups, restore and external databases
+are in [docs/DATA.md](docs/DATA.md) (`./scripts/backup.sh`, `./scripts/restore.sh`).
 
 Local staff accounts (realm `tlu`, development only):
 
