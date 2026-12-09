@@ -5,6 +5,7 @@ import { api, describeError, unwrap, type Schemas } from '../api/client'
 import { ErrorBox, Field, Section } from '../components/ui'
 import { isValidEmail, isValidRegistryCode } from '../validation'
 import { t } from '../i18n'
+import { WorkTypeFields, type AgreementType } from '../components/WorkTypeFields'
 
 type Worker = Schemas['ProposedWorkerInput']
 
@@ -15,6 +16,7 @@ export function RegisterPage() {
   const [company, setCompany] = useState({ registryCode: '', name: '' })
   const [contact, setContact] = useState({ firstName: '', lastName: '', email: '', phone: '' })
   const [tluContactEmail, setTluContactEmail] = useState('')
+  const [work, setWork] = useState({ type: 'SERVICE' as AgreementType, description: '' })
   const [workers, setWorkers] = useState<Worker[]>([])
   const [privacy, setPrivacy] = useState(false)
   const [error, setError] = useState<string>()
@@ -26,6 +28,7 @@ export function RegisterPage() {
     if (company.name.trim().length < 2) return t('Company name is required.')
     if (!contact.firstName.trim() || !contact.lastName.trim()) return t('Contact person name is required.')
     if (!isValidEmail(contact.email)) return t('Contact e-mail is not valid.')
+    if (work.description.trim().length < 3) return t('Describe the work you do for {org}.')
     if (tluContactEmail && !isValidEmail(tluContactEmail)) return t('{org} contact e-mail is not valid.')
     for (const w of workers) {
       if (!w.firstName || !w.lastName || !isValidEmail(w.email) || !w.validFrom || !w.validUntil) return t('Fill in all fields for each worker.')
@@ -46,6 +49,8 @@ export function RegisterPage() {
         organization: { type: 'LEGAL_ENTITY', registryCode: company.registryCode, name: company.name.trim() },
         contactPerson: { ...contact, phone: contact.phone || undefined },
         tluContactEmail: tluContactEmail || undefined,
+        agreementType: work.type,
+        workDescription: work.description.trim(),
         proposedWorkers: workers.map((w) => ({ ...w, workDescription: w.workDescription || undefined })),
         privacyNoticeAccepted: true,
       }
@@ -83,6 +88,11 @@ export function RegisterPage() {
           <Field label={t('Company name')}>
             <input value={company.name} maxLength={200} required onChange={(e) => setCompany({ ...company, name: e.target.value })} />
           </Field>
+        </div>
+        <h3>{t('What you do for {org}')}</h3>
+        <div className="grid">
+          <WorkTypeFields type={work.type} description={work.description}
+            onChange={(type, description) => setWork({ type, description })} />
         </div>
         <h3>{t('Contact person')}</h3>
         <div className="grid">

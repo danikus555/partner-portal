@@ -109,7 +109,8 @@ services:
   partner-service:
     build:
       context: .
-      dockerfile: services/partner-service/Dockerfile
+      dockerfile: services/Dockerfile
+      target: partner-service
     depends_on:
       postgres:
         condition: service_healthy
@@ -169,12 +170,14 @@ services:
       interval: 15s
       timeout: 3s
       start_period: 90s
+      start_interval: 3s
       retries: 5
 
   account-service:
     build:
       context: .
-      dockerfile: services/account-service/Dockerfile
+      dockerfile: services/Dockerfile
+      target: account-service
     depends_on:
       postgres:
         condition: service_healthy
@@ -236,6 +239,7 @@ services:
       interval: 15s
       timeout: 3s
       start_period: 90s
+      start_interval: 3s
       retries: 5
 
   frontend:

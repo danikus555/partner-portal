@@ -41,6 +41,16 @@ class ProposedWorker(
  * One partner per registry code. Staff-registered partners are active at once;
  * self-registered ones wait for a TLÜ decision.
  */
+/** The kind of work the partner does for TLÜ; the agreement is made of this type (see AgreementType). */
+enum class WorkType { SERVICE, COOPERATION, OTHER }
+
+/** What the partner does: e.g. SERVICE "Café in the Mare building", COOPERATION "Lectures of chemistry". */
+data class IntendedWork(val type: WorkType, val description: String?) {
+    init {
+        input((description?.length ?: 0) <= 500, "workDescription") { "At most 500 characters" }
+    }
+}
+
 class Partner private constructor(
     val id: UUID,
     val registryCode: RegistryCode,
@@ -58,7 +68,16 @@ class Partner private constructor(
     decidedAt: Instant?,
     decisionReason: String?,
     val version: Long,
+    intendedWork: IntendedWork? = null,
 ) {
+    /** The agreement type and work the partner or the manager named at registration; prefills the agreement. */
+    var intendedWork: IntendedWork? = intendedWork
+        private set
+
+    fun describeWork(work: IntendedWork?) {
+        intendedWork = work?.let { it.copy(description = it.description?.trim()?.ifEmpty { null }) }
+    }
+
     var status: PartnerStatus = status
         private set
     var decidedBy: String? = decidedBy
@@ -144,9 +163,10 @@ class Partner private constructor(
             tluOwnerId: String?, tluContactEmail: EmailAddress?, contacts: List<ContactPerson>,
             proposedWorkers: List<ProposedWorker>, privacyNoticeVersion: String?, createdBy: String, createdAt: Instant,
             decidedBy: String?, decidedAt: Instant?, decisionReason: String?, version: Long,
+            intendedWork: IntendedWork? = null,
         ) = Partner(
             id, registryCode, name, status, source, tluOwnerId, tluContactEmail, contacts, proposedWorkers,
-            privacyNoticeVersion, createdBy, createdAt, decidedBy, decidedAt, decisionReason, version,
+            privacyNoticeVersion, createdBy, createdAt, decidedBy, decidedAt, decisionReason, version, intendedWork,
         )
     }
 }

@@ -1,6 +1,9 @@
 package ee.tlu.partnerservice.partner.adapter.web
 
+import ee.tlu.partnerservice.partner.domain.IntendedWork
+import ee.tlu.partnerservice.partner.domain.WorkType
 import ee.tlu.partnerservice.api.model.SuggestedRoleDto
+import ee.tlu.partnerservice.api.model.AgreementTypeDto
 import ee.tlu.partnerservice.partner.domain.SuggestedRole
 import ee.tlu.partnerservice.api.PartnersApi
 import ee.tlu.partnerservice.api.RegistrationApi
@@ -38,7 +41,10 @@ class PartnerController(private val partners: PartnerService, private val actor:
     override fun registerPartner(registerPartnerRequestDto: RegisterPartnerRequestDto): ResponseEntity<PartnerDto> {
         val r = registerPartnerRequestDto
         val outcome = partners.register(
-            RegisterPartnerCommand(r.organization.registryCode, r.organization.name, r.tluOwnerId, r.contactPersons.orEmpty().map { it.toInput() }),
+            RegisterPartnerCommand(
+                r.organization.registryCode, r.organization.name, r.tluOwnerId, r.contactPersons.orEmpty().map { it.toInput() },
+                work(r.agreementType, r.workDescription),
+            ),
             actor.get(),
         )
         val body = outcome.partner.toDto()
@@ -82,6 +88,7 @@ class RegistrationController(private val partners: PartnerService) : Registratio
                     )
                 },
                 privacyNoticeAccepted = r.privacyNoticeAccepted,
+                work = work(r.agreementType, r.workDescription),
             ),
         )
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(
@@ -109,4 +116,9 @@ internal fun Partner.toDto() = PartnerDto(
     tluOwnerId = tluOwnerId,
     tluContactEmail = tluContactEmail?.value,
     decisionReason = decisionReason,
+    agreementType = intendedWork?.let { AgreementTypeDto.forValue(it.type.name) },
+    workDescription = intendedWork?.description,
 )
+
+private fun work(type: AgreementTypeDto?, description: String?) =
+    type?.let { IntendedWork(WorkType.valueOf(it.value), description) }

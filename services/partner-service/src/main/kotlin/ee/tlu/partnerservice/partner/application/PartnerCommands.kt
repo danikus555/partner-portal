@@ -23,6 +23,7 @@ data class RegisterPartnerCommand(
     val name: String,
     val tluOwnerId: String,
     val contacts: List<ContactInput>,
+    val work: ee.tlu.partnerservice.partner.domain.IntendedWork? = null,
 )
 
 data class SelfRegistrationCommand(
@@ -32,6 +33,7 @@ data class SelfRegistrationCommand(
     val tluContactEmail: String?,
     val proposedWorkers: List<ProposedWorkerInput>,
     val privacyNoticeAccepted: Boolean,
+    val work: ee.tlu.partnerservice.partner.domain.IntendedWork? = null,
 )
 
 /** P1.2: tells the caller whether the partner was created or already existed. */

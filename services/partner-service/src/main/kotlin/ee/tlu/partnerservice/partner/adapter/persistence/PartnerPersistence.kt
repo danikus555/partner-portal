@@ -2,6 +2,8 @@ package ee.tlu.partnerservice.partner.adapter.persistence
 
 import ee.tlu.partnerservice.partner.application.PartnerRepository
 import ee.tlu.partnerservice.partner.domain.ContactPerson
+import ee.tlu.partnerservice.partner.domain.IntendedWork
+import ee.tlu.partnerservice.partner.domain.WorkType
 import ee.tlu.partnerservice.partner.domain.Partner
 import ee.tlu.partnerservice.partner.domain.PartnerSource
 import ee.tlu.partnerservice.partner.domain.PartnerStatus
@@ -52,6 +54,8 @@ class PartnerEntity(
     var decidedAt: Instant?,
     var decisionReason: String?,
     @Version var version: Long? = null,
+    var workType: String? = null,
+    var workDescription: String? = null,
 ) {
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "partner_id", nullable = false)
@@ -164,6 +168,8 @@ class PartnerPersistenceAdapter(private val jpa: PartnerJpaRepository) : Partner
         entity.decidedBy = partner.decidedBy
         entity.decidedAt = partner.decidedAt
         entity.decisionReason = partner.decisionReason
+        entity.workType = partner.intendedWork?.type?.name
+        entity.workDescription = partner.intendedWork?.description
         val known = entity.contacts.map { it.id }.toSet()
         partner.contacts.forEachIndexed { i, c ->
             if (c.id !in known) entity.contacts += PartnerContactEntity(c.id, i, c.name.firstName, c.name.lastName, c.email.value, c.phone)
@@ -193,5 +199,6 @@ class PartnerPersistenceAdapter(private val jpa: PartnerJpaRepository) : Partner
         decidedAt = decidedAt,
         decisionReason = decisionReason,
         version = version ?: 0,
+        intendedWork = workType?.let { IntendedWork(WorkType.valueOf(it), workDescription) },
     )
 }

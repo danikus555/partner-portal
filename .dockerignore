@@ -1,0 +1,14 @@
+# Keep the build context small and free of secrets: no dependencies, build output, logs or .env.
+.git
+.env
+.env.*
+!.env.example
+logs
+**/node_modules
+**/build
+**/.gradle
+**/.kotlin
+frontend/dist
+**/*.log
+.idea
+.vscode

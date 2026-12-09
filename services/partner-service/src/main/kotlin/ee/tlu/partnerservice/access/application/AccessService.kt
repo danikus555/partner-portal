@@ -216,8 +216,7 @@ class AccessService(
     private fun load(id: UUID) = requests.findById(id) ?: throw NotFoundException("Access request")
 
     private fun Agreement.terms() = AgreementTerms(
-        id, partnerId, status == AgreementStatus.APPROVED, type == AgreementType.TEACHING, period,
-        cooperation = type == AgreementType.COOPERATION,
+        id, partnerId, status == AgreementStatus.APPROVED, type == AgreementType.COOPERATION, period,
     )
 
     companion object {

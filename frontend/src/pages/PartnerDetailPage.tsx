@@ -5,6 +5,7 @@ import { useSession } from '../auth/AuthContext'
 import { ErrorBox, Field, Section, StatusBadge } from '../components/ui'
 import { roleLabel } from '../roles'
 import { t } from '../i18n'
+import { WorkTypeFields, agreementTypeLabel } from '../components/WorkTypeFields'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -16,12 +17,15 @@ export function PartnerDetailPage() {
   const [agreements, setAgreements] = useState<Schemas['Agreement'][]>([])
   const [error, setError] = useState<string>()
   const [contact, setContact] = useState({ firstName: '', lastName: '', email: '', phone: '' })
-  const [agreement, setAgreement] = useState({ agreementType: 'SERVICE' as Schemas['AgreementType'], validFrom: today(), validUntil: '' })
+  const [agreement, setAgreement] = useState({ agreementType: 'SERVICE' as Schemas['AgreementType'], description: '', validFrom: today(), validUntil: '' })
 
   const load = useCallback(async () => {
     try {
       const path = { params: { path: { partnerId } } }
-      setPartner(unwrap(await api.GET('/api/v1/partners/{partnerId}', path)))
+      const p = unwrap(await api.GET('/api/v1/partners/{partnerId}', path))
+      setPartner(p)
+      // the type and work named at registration prefill the new agreement
+      if (p.agreementType) setAgreement((a) => ({ ...a, agreementType: p.agreementType!, description: p.workDescription ?? '' }))
       setAgreements(unwrap(await api.GET('/api/v1/partners/{partnerId}/agreements', path)))
     } catch (e) {
       setError(describeError(e))
@@ -61,7 +65,7 @@ export function PartnerDetailPage() {
     e.preventDefault()
     void act(async () =>
       unwrap(await api.POST('/api/v1/agreements', {
-        body: { ...agreement, partnerId, sourceSystem: 'PARTNER_PORTAL' },
+        body: { ...agreement, description: agreement.description.trim() || undefined, partnerId, sourceSystem: 'PARTNER_PORTAL' },
       })).id,
     ).then((id) => { if (id) navigate(`/staff/agreements/${id}`) })
   }
@@ -79,6 +83,8 @@ export function PartnerDetailPage() {
         <dl className="facts">
           <dt>{t('Registry code')}</dt><dd>{partner.organization.registryCode}</dd>
           <dt>{t('Status')}</dt><dd><StatusBadge status={partner.status} /></dd>
+          {partner.agreementType && (<><dt>{t('Agreement type')}</dt><dd>{agreementTypeLabel(partner.agreementType)}</dd></>)}
+          {partner.workDescription && (<><dt>{t('Work')}</dt><dd>{partner.workDescription}</dd></>)}
           <dt>{t('Source')}</dt><dd>{partner.source === 'SELF_REGISTRATION' ? t('Self-registered') : t('{org} staff')}</dd>
           <dt>{t('{org} owner')}</dt><dd>{partner.tluOwnerId ?? partner.tluContactEmail ?? '—'}</dd>
           {partner.decisionReason && (<><dt>{t('Decision reason')}</dt><dd>{partner.decisionReason}</dd></>)}
@@ -122,7 +128,7 @@ export function PartnerDetailPage() {
             {agreements.map((a) => (
               <tr key={a.id}>
                 <td><Link to={`/staff/agreements/${a.id}`}>{a.agreementNumber}</Link></td>
-                <td>{t(a.agreementType)}</td><td>{a.validFrom} – {a.validUntil}</td><td><StatusBadge status={a.status} /></td>
+                <td>{agreementTypeLabel(a.agreementType)}</td><td>{a.validFrom} – {a.validUntil}</td><td><StatusBadge status={a.status} /></td>
               </tr>
             ))}
             {agreements.length === 0 && <tr><td colSpan={4} className="muted">{t('No agreements yet.')}</td></tr>}
@@ -133,12 +139,8 @@ export function PartnerDetailPage() {
         )}
         {isManager && partner.status === 'ACTIVE' && (
           <form className="inline-form" onSubmit={addAgreement}>
-            <Field label={t('Type')}>
-              <select value={agreement.agreementType} onChange={(e) => setAgreement({ ...agreement, agreementType: e.target.value as Schemas['AgreementType'] })}>
-                <option value="SERVICE">{t('Service')}</option><option value="TEACHING">{t('Teaching')}</option>
-                <option value="COOPERATION">{t('Cooperation')}</option><option value="OTHER">{t('Other')}</option>
-              </select>
-            </Field>
+            <WorkTypeFields type={agreement.agreementType} description={agreement.description}
+              onChange={(agreementType, description) => setAgreement({ ...agreement, agreementType, description })} />
             <Field label={t('From')}><input type="date" value={agreement.validFrom} onChange={(e) => setAgreement({ ...agreement, validFrom: e.target.value })} /></Field>
             <Field label={t('Until')}><input type="date" value={agreement.validUntil} required onChange={(e) => setAgreement({ ...agreement, validUntil: e.target.value })} /></Field>
             <button type="submit">{t('Add agreement')}</button>

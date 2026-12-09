@@ -36,7 +36,7 @@ describe('role presets by agreement type', () => {
     expect(presetFor('SERVICE')).toMatchObject({ roles: [], systems: [] })
   })
   it('teaching starts with Lecturer and ÕIS + Moodle, and also offers Developer', () => {
-    expect(presetFor('TEACHING')).toMatchObject({ roles: ['LECTURER', 'DEVELOPER'], role: 'LECTURER', systems: ['OIS', 'MOODLE'] })
+    expect(presetFor('OTHER')).toMatchObject({ roles: [], systems: [] })
   })
   it('cooperation starts with Developer and asks what access is needed', () => {
     const preset = presetFor('COOPERATION')

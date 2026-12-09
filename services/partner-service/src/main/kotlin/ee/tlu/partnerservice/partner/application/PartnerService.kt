@@ -47,7 +47,7 @@ class PartnerService(
             contacts = command.contacts.map { it.toContact() },
             actor = actor,
             now = clock.instant(),
-        )
+        ).apply { describeWork(command.work) }
         val saved = partners.save(partner)
         audit.record(actor, "PARTNER_REGISTERED", AGGREGATE, saved.id, mapOf("source" to saved.source.name))
         log.info("Partner {} registered by staff", saved.id)
@@ -83,7 +83,7 @@ class PartnerService(
             },
             privacyNoticeVersion = privacyNoticeVersion,
             now = clock.instant(),
-        )
+        ).apply { describeWork(command.work) }
         val saved = partners.save(partner)
         audit.record(
             Actor.PUBLIC_REGISTRATION, "PARTNER_SELF_REGISTERED", AGGREGATE, saved.id,

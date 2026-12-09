@@ -36,6 +36,8 @@ data class CreateAgreementCommand(
     val validFrom: LocalDate,
     val validUntil: LocalDate,
     val responsiblePersonId: String?,
+    /** What the work is, e.g. "Lectures of mathematics" or "Cleaning". */
+    val description: String? = null,
 )
 
 data class UpdateAgreementCommand(
@@ -44,6 +46,7 @@ data class UpdateAgreementCommand(
     val documentReference: String?,
     val expectedVersion: Long?,
     val agreementNumber: String? = null,
+    val description: String? = null,
 )
 
 /** Published when an approved agreement's end date is moved (renewal, P1.6). */
@@ -77,7 +80,7 @@ class AgreementService(
         val agreement = Agreement.create(
             ids.newId(), partner.id, number, command.sourceSystem, command.documentReference, command.type,
             ValidityPeriod(command.validFrom, command.validUntil), command.responsiblePersonId?.trim()?.ifEmpty { null } ?: actor.id,
-            actor, clock.instant(),
+            actor, clock.instant(), command.description,
         )
         val saved = agreements.save(agreement)
         audit.record(
@@ -117,7 +120,7 @@ class AgreementService(
             agreement.renumber(number)
         }
         val change = agreement.change(
-            command.validUntil, command.responsiblePersonId, command.documentReference,
+            command.validUntil, command.responsiblePersonId, command.documentReference, command.description,
         )
         val saved = agreements.save(agreement)
         audit.record(

@@ -70,7 +70,7 @@ class SimplerFlowTest {
     }
 
     @Test
-    fun `a service agreement gives no role or systems, cooperation and teaching give lecturer or developer`() {
+    fun `service and other agreements give no role or systems, cooperation gives lecturer or developer`() {
         fun person(
             agreementId: java.util.UUID, roles: Set<AffiliationType>, id: String,
             access: AdditionalAccess = AdditionalAccess.NONE, system: String? = null, env: SystemEnvironment? = null,
@@ -101,7 +101,8 @@ class SimplerFlowTest {
         assertFailsWith<InvalidInputException> { person(cooperation.id, setOf(AffiliationType.DEVELOPER), "38001085725", system = "moodle") }
         assertEquals(SystemEnvironment.LIVE, person(cooperation.id, setOf(AffiliationType.DEVELOPER), "38001085726", system = "moodle", env = SystemEnvironment.LIVE).serviceEnvironment)
 
-        val teaching = world.agreements.approve(agreement(AgreementType.TEACHING).id, Fixtures.MANAGER)
-        assertEquals(setOf(AffiliationType.PARTNER, AffiliationType.DEVELOPER), person(teaching.id, setOf(AffiliationType.DEVELOPER), "38001085727").affiliations)
+        val other = world.agreements.approve(agreement(AgreementType.OTHER).id, Fixtures.MANAGER)
+        assertEquals(setOf(AffiliationType.PARTNER), person(other.id, emptySet(), "38001085727").affiliations)
+        assertFailsWith<InvalidInputException> { person(other.id, setOf(AffiliationType.LECTURER), "38001085728") }
     }
 }

@@ -29,8 +29,8 @@ class AccessRequestTest {
     private val person = RequestedPerson(PersonName("Mari", "Kask"), EmailAddress.of("mari@firma.ee"), null)
     private val personId = UUID.randomUUID()
 
-    private fun terms(approved: Boolean = true, teaching: Boolean = false) =
-        AgreementTerms(UUID.randomUUID(), UUID.randomUUID(), approved, teaching, agreementPeriod)
+    private fun terms(approved: Boolean = true, allowsRoles: Boolean = false) =
+        AgreementTerms(UUID.randomUUID(), UUID.randomUUID(), approved, allowsRoles, agreementPeriod)
 
     private fun request(
         terms: AgreementTerms = terms(),
@@ -56,9 +56,9 @@ class AccessRequestTest {
     }
 
     @Test
-    fun `LECTURER only under a TEACHING agreement, and PARTNER is always included`() {
+    fun `LECTURER only under a COOPERATION agreement, and PARTNER is always included`() {
         assertFailsWith<InvalidInputException> { request(affiliations = setOf(AffiliationType.LECTURER)) }
-        val lecturer = request(terms = terms(teaching = true), affiliations = setOf(AffiliationType.LECTURER))
+        val lecturer = request(terms = terms(allowsRoles = true), affiliations = setOf(AffiliationType.LECTURER))
         assertEquals(setOf(AffiliationType.PARTNER, AffiliationType.LECTURER), lecturer.affiliations)
     }
 
@@ -102,7 +102,7 @@ class AccessRequestTest {
     @Test
     fun `effective roles are the sum of all active relationships`() {
         val partnerOnly = request().also { it.approve(Fixtures.APPROVER, Fixtures.NOW, true) }
-        val lecturer = request(terms = terms(teaching = true), affiliations = setOf(AffiliationType.LECTURER),
+        val lecturer = request(terms = terms(allowsRoles = true), affiliations = setOf(AffiliationType.LECTURER),
             period = ValidityPeriod(LocalDate.of(2027, 2, 1), LocalDate.of(2027, 6, 30)))
             .also { it.approve(Fixtures.APPROVER, Fixtures.NOW, true) }
 
@@ -127,7 +127,7 @@ class AccessRequestTest {
     fun `extra access to other systems is kept with the request and free text goes on anonymisation`() {
         val extra = AdditionalAccess.of(setOf(ExternalSystem.OIS, ExternalSystem.OTHER), " Zoom ", " Teacher role in ÕIS ")
         val r = AccessRequest.create(
-            UUID.randomUUID(), terms(teaching = true), person, IdentityMatchStatus.NEW_PERSON, personId, emptyList(),
+            UUID.randomUUID(), terms(allowsRoles = true), person, IdentityMatchStatus.NEW_PERSON, personId, emptyList(),
             setOf(AffiliationType.PARTNER, AffiliationType.LECTURER), emptySet(), agreementPeriod, Fixtures.MANAGER, Fixtures.NOW, extra,
         )
         assertEquals(setOf(ExternalSystem.OIS, ExternalSystem.OTHER), r.additionalAccess.systems)

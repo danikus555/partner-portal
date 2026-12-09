@@ -26,8 +26,8 @@ export const ENVIRONMENTS: SystemEnvironment[] = ['TEST', 'LIVE']
 
 /**
  * What a person can get under each kind of agreement (the backend checks the same rules):
- * SERVICE (and OTHER): the partner relationship and a named account only, no role, no systems.
- * TEACHING and COOPERATION: Lecturer or Developer, with access to other systems. A developer also
+ * SERVICE and OTHER: the partner relationship and a named account only, no role, no systems.
+ * COOPERATION (teaching or development): Lecturer or Developer, with access to other systems. A developer also
  * names the TEST/LIVE environments and may get a service (machine-to-machine) account.
  */
 export interface RolePreset {
@@ -41,8 +41,6 @@ export interface RolePreset {
 
 export function presetFor(type: AgreementType): RolePreset {
   switch (type) {
-    case 'TEACHING':
-      return { roles: ['LECTURER', 'DEVELOPER'], role: 'LECTURER', systems: ['OIS', 'MOODLE'], commentHint: 'Courses or teacher roles needed' }
     case 'COOPERATION':
       return {
         roles: ['LECTURER', 'DEVELOPER'], role: 'DEVELOPER', systems: [],

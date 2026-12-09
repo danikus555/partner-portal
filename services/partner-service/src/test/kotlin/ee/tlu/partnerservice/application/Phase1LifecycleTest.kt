@@ -182,7 +182,7 @@ class Phase1LifecycleTest {
     @Test
     fun `several changes before a send collapse into one message with the latest state`() {
         val service = approvedAgreement("12345678")
-        val teaching = approvedAgreement("10137319", AgreementType.TEACHING, until = LocalDate.of(2027, 8, 31))
+        val teaching = approvedAgreement("10137319", AgreementType.COOPERATION, until = LocalDate.of(2027, 8, 31))
         val a = request(service, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31))
         val b = request(teaching, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 8, 31), affiliations = setOf(AffiliationType.LECTURER))
         assertEquals(a.personId, b.personId)
@@ -199,7 +199,7 @@ class Phase1LifecycleTest {
     @Test
     fun `P1_6 expiry is sent as a smaller relationship set and the other relationship stays`() {
         val service = approvedAgreement("12345678")
-        val teaching = approvedAgreement("10137319", AgreementType.TEACHING, until = LocalDate.of(2027, 8, 31))
+        val teaching = approvedAgreement("10137319", AgreementType.COOPERATION, until = LocalDate.of(2027, 8, 31))
         val electrician = request(service, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 31))
         world.access.approve(electrician.id, Fixtures.APPROVER)
         val lecturer = request(teaching, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 8, 31), affiliations = setOf(AffiliationType.LECTURER))
