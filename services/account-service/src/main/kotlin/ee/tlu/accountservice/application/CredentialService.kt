@@ -2,6 +2,7 @@ package ee.tlu.accountservice.application
 
 import ee.tlu.platform.logging.AuditLog
 import ee.tlu.accountservice.domain.AccountStatus
+import ee.tlu.accountservice.domain.ProvisioningAction
 import ee.tlu.platform.kernel.Actor
 import ee.tlu.platform.kernel.NotFoundException
 import ee.tlu.platform.kernel.rule
@@ -37,7 +38,21 @@ class CredentialService(
         val name = account.accountName ?: throw IllegalStateException("Active account without a name")
         val password = generate()
         try {
-            directory.setInitialPassword(name, password)
+            try {
+                directory.setInitialPassword(name, password)
+            } catch (_: DirectoryAccountMissing) {
+                // The portal says ACTIVE but the directory has no such user, e.g. the development Keycloak was
+                // reset. Create it again from what was last applied, then set the password.
+                log.warn("Account {} was missing in the {} directory; creating it again", account.id, directory.target)
+                directory.apply(
+                    DirectoryCommand(
+                        UUID.randomUUID(), ProvisioningAction.ACTIVATE_ACCOUNT, name, account.firstName, account.lastName,
+                        true, null, account.appliedRoles, account.appliedEntitlements,
+                    ),
+                )
+                AuditLog.record("ACCOUNT_RESTORED_IN_DIRECTORY", actor.id, "Account", account.id.toString(), mapOf("target" to directory.target))
+                directory.setInitialPassword(name, password)
+            }
             log.info("Initial password issued for account {} by {}", account.id, actor.id)
             AuditLog.record("INITIAL_PASSWORD_ISSUED", actor.id, "Account", account.id.toString())
             return InitialPassword(name, String(password), loginCheckUrl?.takeIf { it.isNotBlank() })

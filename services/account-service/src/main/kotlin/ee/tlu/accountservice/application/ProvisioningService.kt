@@ -28,6 +28,9 @@ data class DirectoryCommand(
     override fun toString() = "DirectoryCommand(jobId=$jobId, action=$action, enabled=$enabled)"
 }
 
+/** The account is not in the directory (e.g. a development Keycloak was reset); it can be created again. */
+class DirectoryAccountMissing(accountName: String) : RuntimeException("The account $accountName is not in the directory")
+
 /** Port to AD DS (LDAPS) or Microsoft Graph. Must be idempotent per job id. */
 interface DirectoryGateway {
     val target: String

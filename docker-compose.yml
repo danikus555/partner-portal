@@ -70,8 +70,15 @@ services:
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
       ACCOUNT_DB_USER: ${ACCOUNT_DB_USER:-account_app}
       ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:?set ACCOUNT_DB_PASSWORD in .env}
+    # POSTGRES_LOCAL=0 when the services use an external database (DB_HOST); this container then does not start
+    deploy:
+      replicas: ${POSTGRES_LOCAL:-1}
+      resources:
+        limits: { cpus: "1", memory: 512M }
+        reservations: { cpus: "0.1", memory: 128M }
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # a named volume by default; set POSTGRES_DATA to a folder (e.g. /srv/partner-portal/postgres) to keep it there
+      - ${POSTGRES_DATA:-pgdata}:/var/lib/postgresql/data
       - ./infra/postgres/01-app-user.sh:/docker-entrypoint-initdb.d/01-app-user.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -79,10 +86,6 @@ services:
       retries: 10
     restart: unless-stopped
     logging: *logging
-    deploy:
-      resources:
-        limits: { cpus: "1", memory: 512M }
-        reservations: { cpus: "0.1", memory: 128M }
     # not published: only the services reach the database (each with its own role and schema)
 
   keycloak:
@@ -95,6 +98,9 @@ services:
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
     volumes:
+      # Keycloak's own data (dev mode: an H2 file). Without it a restart forgets the accounts created by
+      # the account service, while the portal still shows them as active.
+      - ${KEYCLOAK_DATA:-keycloak-data}:/opt/keycloak/data
       - ./infra/keycloak/tlu-realm.json:/opt/keycloak/data/import/tlu-realm.json:ro
       # development directory: accounts ordered in the portal are created here so their login can be tried
       - ./infra/keycloak/partners-realm.json:/opt/keycloak/data/import/partners-realm.json:ro
@@ -114,12 +120,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        required: false
       logs-init:
         condition: service_completed_successfully
     environment:
       <<: *log-env
       LOG_DIR: /logs/partner-service
-      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-partner}
+      # the local postgres container, or an external database: DB_HOST, DB_PORT, POSTGRES_DB, DB_URL_PARAMS
+      DB_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${POSTGRES_DB:-partner}${DB_URL_PARAMS:-}
       DB_USER: ${APP_DB_USER:-partner_app}
       DB_PASSWORD: ${APP_DB_PASSWORD}
       OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-http://localhost:8081/realms/tlu}
@@ -181,12 +189,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        required: false
       logs-init:
         condition: service_completed_successfully
     environment:
       <<: *log-env
       LOG_DIR: /logs/account-service
-      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-partner}
+      # the local postgres container, or an external database: DB_HOST, DB_PORT, POSTGRES_DB, DB_URL_PARAMS
+      DB_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${POSTGRES_DB:-partner}${DB_URL_PARAMS:-}
       DB_USER: ${ACCOUNT_DB_USER:-account_app}
       DB_PASSWORD: ${ACCOUNT_DB_PASSWORD}
       OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-http://localhost:8081/realms/tlu}
@@ -351,6 +361,7 @@ services:
 
 volumes:
   pgdata:
+  keycloak-data:
   prometheus-data:
   loki-data:
   alloy-data:

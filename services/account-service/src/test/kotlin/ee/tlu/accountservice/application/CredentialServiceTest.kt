@@ -19,11 +19,18 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class CredentialServiceTest {
-    private class PasswordDirectory(override val setsPasswords: Boolean = true) : DirectoryGateway {
+    private class PasswordDirectory(override val setsPasswords: Boolean = true, users: Set<String>? = null) : DirectoryGateway {
         override val target = "TEST"
         val set = mutableListOf<Pair<String, String>>()
-        override fun apply(command: DirectoryCommand) = Unit
+        val applied = mutableListOf<DirectoryCommand>()
+        /** Users in the directory; null: every account is there. */
+        private val users = users?.toMutableSet()
+        override fun apply(command: DirectoryCommand) {
+            applied += command
+            users?.add(command.accountName)
+        }
         override fun setInitialPassword(accountName: String, password: CharArray) {
+            if (users != null && accountName !in users) throw DirectoryAccountMissing(accountName)
             set += accountName to String(password)
         }
     }
@@ -75,5 +82,15 @@ class CredentialServiceTest {
         assertFailsWith<NotFoundException> { service.issueInitialPassword(UUID.randomUUID(), manager) }
         val logging = CredentialService(accounts, PasswordDirectory(setsPasswords = false), null)
         assertFailsWith<BusinessRuleViolation> { logging.issueInitialPassword(account(AccountStatus.ACTIVE).id, manager) }
+    }
+
+    @Test
+    fun `an active account missing in the directory (e g a reset Keycloak) is created again and gets the password`() {
+        val directory = PasswordDirectory(users = emptySet())
+        val issued = CredentialService(accounts, directory, null).issueInitialPassword(account(AccountStatus.ACTIVE).id, manager)
+        assertEquals(1, directory.applied.size)
+        assertEquals("neo.andersen@tlu.ee", directory.applied.single().accountName)
+        kotlin.test.assertTrue(directory.applied.single().enabled)
+        assertEquals(listOf("neo.andersen@tlu.ee" to issued.password), directory.set)
     }
 }

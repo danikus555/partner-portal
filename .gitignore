@@ -6,3 +6,6 @@
 
 # log files of the services (docker compose mounts ./logs; see docs/LOGGING.md)
 logs/
+
+# backups made by scripts/backup.sh (contain the database and .env)
+backups/

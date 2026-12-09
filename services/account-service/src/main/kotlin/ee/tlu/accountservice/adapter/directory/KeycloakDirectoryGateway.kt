@@ -1,7 +1,9 @@
 package ee.tlu.accountservice.adapter.directory
 
 import ee.tlu.accountservice.application.DirectoryCommand
+import ee.tlu.accountservice.application.DirectoryAccountMissing
 import ee.tlu.accountservice.application.DirectoryGateway
+import ee.tlu.platform.kernel.BusinessRuleViolation
 import ee.tlu.accountservice.domain.ProvisioningAction
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatusCode
@@ -59,13 +61,15 @@ class KeycloakDirectoryGateway(
     }
 
     override fun setInitialPassword(accountName: String, password: CharArray) {
-        val id = findUserId(accountName) ?: throw IllegalStateException("The account is not in the directory yet")
+        val id = findUserId(accountName) ?: throw DirectoryAccountMissing(accountName)
         admin().put().uri("/users/{id}/reset-password", id).contentType(MediaType.APPLICATION_JSON)
             .body(mapOf("type" to "password", "value" to String(password), "temporary" to true))
             .retrieve()
             .onStatus(HttpStatusCode::is4xxClientError) { _, response ->
                 // e.g. the realm's password policy; the body never echoes the password
-                throw IllegalStateException("The directory refused the password (${response.statusCode.value()})")
+                throw BusinessRuleViolation(
+                    "DIRECTORY_REFUSED_PASSWORD", "The directory refused the password (${response.statusCode.value()}). Check its password policy.",
+                )
             }
             .toBodilessEntity()
     }
